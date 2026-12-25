@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue SOC</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Blue SOC</h1>
+  <span class="note">Containment is simulated. No device is changed.</span>
+  <span id="audit" role="status"></span>
+  <button id="signout" type="button" hidden>Sign out</button>
+</header>
+<p id="problem" role="alert" hidden></p>
+
+<form id="signin" hidden>
+  <h2>Sign in</h2>
+  <label for="token">Analyst token</label>
+  <input id="token" type="password" autocomplete="off" required>
+  <p class="hint">This is BLUE_ANALYST_TOKEN from the server's .env file. It is kept until you close this tab.</p>
+  <label for="name">Your name</label>
+  <input id="name" autocomplete="name" maxlength="100" required>
+  <p class="hint">Recorded in the audit log with each decision.</p>
+  <button class="primary">Sign in</button>
+</form>
+
+<main id="work" hidden>
+  <nav aria-label="Incidents">
+    <div class="filters" id="filters"></div>
+    <ul id="list"></ul>
+  </nav>
+  <article id="detail" aria-label="Incident details"></article>
+</main>
+</body>
+</html>

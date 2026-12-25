@@ -10,7 +10,7 @@
 | M07-02 human approval, M07-03 self-DoS guard | Done |
 | M07-04 virtual patch re-test | Not started (needs Red findings) |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
-| M01-06 analyst workspace | API only, no screen yet |
+| M01-06 analyst workspace | Done: list, explanation, evidence, approve and reject. Tested in Chromium. Decision history is only in the audit log |
 | E02-01 concept drift | Partly solved: slow campaigns are now flagged for a person, down to a speed limit (see below) |
 
 ## Real data processed so far

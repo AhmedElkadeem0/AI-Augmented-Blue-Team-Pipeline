@@ -44,5 +44,9 @@ Cisco ASA, Linux and Windows.
 incident creation to the last action, in real time, including any wait for approval. MTTR stays null because nothing measures
 recovery yet.
 
+**Analyst screen.** Three static files served by the API, with no framework or build step. Attackers write the log text, so it is only ever
+inserted as text, control and direction-changing characters are shown as codes, and the content security policy allows no inline script or
+outside server. The page itself needs no token because it holds no data. The token stays in the browser tab until it is closed.
+
 **LLM (OQ-01).** Optional and local through Ollama. It only rewrites the finished brief, never sees raw logs, and
 cannot affect detection or response.

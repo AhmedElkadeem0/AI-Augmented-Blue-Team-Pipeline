@@ -2,10 +2,12 @@
 import hmac
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from threading import Lock
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .pipeline import Pipeline, load_assets, train
@@ -22,6 +24,16 @@ async def start(app):
 
 
 app = FastAPI(title="Blue SOC (CNC 411)", lifespan=start)
+
+
+class Screen(StaticFiles):
+    """The analyst screen. It may load and contact only this server, and no other site may frame it."""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers.update({"Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
+                          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                          "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"})
+        return r
 
 
 def needs(variable):
@@ -49,7 +61,8 @@ class Decision(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "audit_intact": state["pipeline"].audit.verify()}
+    with lock:       # so that a half-written entry is never read as tampering
+        return {"status": "ok", "audit_intact": state["pipeline"].audit.verify()}
 
 
 @app.post("/api/v1/events", dependencies=[needs("BLUE_INGEST_TOKEN")])
@@ -76,3 +89,6 @@ def decide(incident_id: str, index: int, d: Decision):
         except (ValueError, PermissionError) as error:
             raise HTTPException(409, str(error)) from error
         return p.view(p.incidents[incident_id])
+
+
+app.mount("/", Screen(directory=Path(__file__).parent / "static", html=True))      # last, so the API routes win

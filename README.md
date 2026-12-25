@@ -21,7 +21,7 @@ python3 -m blue.evaluate_slow   # attacks spread over hours
 ./check.sh                  # everything, in parallel
 
 cp .env.example .env        # fill in both tokens
-docker compose up --build   # API on http://127.0.0.1:8411, docs at /docs
+docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs at /docs
 ```
 
 | Endpoint | Token | Purpose |
@@ -29,6 +29,7 @@ docker compose up --build   # API on http://127.0.0.1:8411, docs at /docs
 | `POST /api/v1/events` | ingest | `{"batch_id": "...", "logs": [{"source": "windows", "raw": "..."}]}` |
 | `GET /api/v1/incidents` | analyst | Incidents with explanation, brief and actions |
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
+| `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |
 
 ## Trusted domains
