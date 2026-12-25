@@ -1,0 +1,145 @@
+"""M07: vendor-neutral containment behind a safety gate.
+
+This version changes no real device. `execute` updates a simulated enforcement
+table and returns the vendor calls it WOULD make, so the output says "simulated".
+"""
+import hashlib
+import ipaddress
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+LAB = [ipaddress.ip_network("10.10.0.0/24"), ipaddress.ip_network("10.20.0.0/16"),
+       ipaddress.ip_network("192.168.56.0/24")]      # the last one is the real VirtualBox lab
+PROTECTED = {"10.10.0.1": "gateway", "10.10.0.2": "DNS resolver", "10.10.0.5": "domain controller",
+             "10.10.0.50": "SIEM", "10.10.0.51": "GRC server",
+             "192.168.56.1": "lab host and SIEM", "192.168.56.10": "lab firewall"}
+PROTECTED_USERS = {"administrator", "krbtgt", "root"}
+USER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")      # nothing a shell or PowerShell could interpret
+
+
+@dataclass
+class Action:
+    intent: str                    # block_ip | disable_user
+    target: str
+    status: str = "proposed"       # simulated | pending_approval | refused | rejected
+    gate_reason: str = ""
+    approved_by: str | None = None
+    vendor_calls: list = field(default_factory=list)
+
+
+def fortigate(a):
+    if a.intent == "block_ip":
+        name = f"blue-{a.target}"
+        return [f'POST /api/v2/cmdb/firewall/address {{"name":"{name}","subnet":"{a.target}/32"}}',
+                f'POST /api/v2/cmdb/firewall/addrgrp/BLUE_BLOCKED/member {{"name":"{name}"}}']
+
+
+def cisco_asa(a):
+    if a.intent == "block_ip":
+        return [f"shun {a.target}"]
+
+
+def linux(a):
+    if a.intent == "block_ip":
+        return [f"iptables -I INPUT -s {a.target} -j DROP"]
+
+
+def windows(a):
+    if a.intent == "block_ip":
+        return [f"New-NetFirewallRule -DisplayName blue-{a.target} -Direction Inbound -RemoteAddress {a.target} -Action Block"]
+    if a.intent == "disable_user":
+        return [f"Disable-ADAccount -Identity {a.target}"]
+
+
+DRIVERS = {"fortigate": fortigate, "cisco_asa": cisco_asa, "linux": linux, "windows": windows}
+
+
+class Audit:
+    """Append-only log in which each entry carries the hash of the one before it."""
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lines = self.path.read_text().splitlines() if self.path.exists() else []
+        self.last = json.loads(lines[-1])["hash"] if lines else "0" * 64
+
+    def write(self, what, **details):
+        entry = {"at": datetime.now(timezone.utc).isoformat(), "what": what, **details, "previous": self.last}
+        entry["hash"] = self.last = self.digest(entry)
+        with self.path.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+    @staticmethod
+    def digest(entry):
+        body = {k: v for k, v in entry.items() if k != "hash"}
+        return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+    def verify(self):
+        previous = "0" * 64
+        for line in self.path.read_text().splitlines() if self.path.exists() else []:
+            entry = json.loads(line)
+            if entry["previous"] != previous or self.digest(entry) != entry["hash"]:
+                return False
+            previous = entry["hash"]
+        return True
+
+
+class Soar:
+    def __init__(self, audit, auto_confidence=0.9):
+        self.audit, self.auto_confidence = audit, auto_confidence
+        self.enforced = set()
+
+    def refuse_reason(self, a):
+        """Hard limits. Human approval cannot override these."""
+        if a.intent == "disable_user":
+            if not USER.fullmatch(a.target):
+                return "account name has unsafe characters"
+            return "protected account" if a.target in PROTECTED_USERS else None
+        try:
+            ip = ipaddress.ip_address(a.target)
+        except ValueError:
+            return "not an IP address"
+        if not any(ip in net for net in LAB):
+            return "outside the lab networks"
+        return f"protected infrastructure: {PROTECTED[a.target]}" if a.target in PROTECTED else None
+
+    def submit(self, a, asset, label, confidence, explanation, assets_by_ip):
+        refused = self.refuse_reason(a)
+        waits = [why for bad, why in (
+            (label != "malicious", "the detection is uncertain"),
+            (confidence < self.auto_confidence, f"confidence {confidence:.2f} is below {self.auto_confidence}"),
+            (not explanation.get("evidence"), "no evidence is attached"),
+            (asset is None, "the affected asset is unknown"),
+            (asset is not None and asset["criticality_tier"] <= 2, f"{asset and asset['asset_id']} is a Tier {asset and asset['criticality_tier']} asset"),
+            (a.intent == "disable_user", "disabling an account is high impact"),
+            (a.target in assets_by_ip, "the source address belongs to a company asset")) if bad]
+        if refused:
+            a.status, a.gate_reason = "refused", refused
+        elif waits:
+            a.status, a.gate_reason = "pending_approval", "Needs a person: " + "; ".join(waits) + "."
+        else:
+            a.gate_reason = f"Automatic: Tier {asset['criticality_tier']} asset, confidence {confidence:.2f}, evidence attached."
+            self.execute(a)
+        self.audit.write("gate", intent=a.intent, target=a.target, status=a.status, reason=a.gate_reason, explanation=explanation.get("reasoning"))
+        return a
+
+    def execute(self, a):
+        if why := self.refuse_reason(a):
+            raise PermissionError(why)
+        a.vendor_calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(a) or []]
+        self.enforced.add((a.intent, a.target))
+        a.status = "simulated"
+
+    def decide(self, a, approve, analyst, reason):
+        if a.status != "pending_approval":
+            raise ValueError(f"action is {a.status}, not pending")
+        if not reason.strip():
+            raise ValueError("a reason is required")
+        a.approved_by = analyst if approve else None
+        if approve:
+            self.execute(a)
+        else:
+            a.status = "rejected"
+        self.audit.write("human_decision", intent=a.intent, target=a.target, approved=approve, analyst=analyst, reason=reason)

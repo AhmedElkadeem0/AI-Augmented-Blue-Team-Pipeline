@@ -1,0 +1,6 @@
+__pycache__/
+.env
+.venv/
+out/
+lab/secrets/
+lab/captures/

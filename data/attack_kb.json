@@ -1,0 +1,44 @@
+[
+ {
+  "id": "T1110.001",
+  "name": "Password Guessing",
+  "text": "many failed logons against one account brute force",
+  "next": "Reset the account password and require key or MFA logon."
+ },
+ {
+  "id": "T1110.003",
+  "name": "Password Spraying",
+  "text": "one source tries few passwords against many accounts failed logon 4625 ssh",
+  "next": "Reset any account that logged on successfully after the failures; check for MFA gaps."
+ },
+ {
+  "id": "T1558.003",
+  "name": "Kerberoasting",
+  "text": "kerberos service ticket requests 4769 rc4 encryption many service principal names",
+  "next": "Rotate the requested service-account passwords; enforce AES tickets."
+ },
+ {
+  "id": "T1557.002",
+  "name": "ARP Cache Poisoning",
+  "text": "invalid arp replies dynamic arp inspection switch adversary in the middle",
+  "next": "Shut or inspect the switch port; clear ARP caches on affected hosts."
+ },
+ {
+  "id": "T1071.004",
+  "name": "DNS Tunneling",
+  "text": "dns queries high entropy long labels unique subdomains command and control",
+  "next": "Sinkhole the parent domain; inspect the querying process on the host."
+ },
+ {
+  "id": "T1053.003",
+  "name": "Cron Persistence",
+  "text": "cron job file written linux persistence scheduled task auditd",
+  "next": "Diff cron directories against a known-good copy; remove the entry."
+ },
+ {
+  "id": "T1548.003",
+  "name": "Sudo Abuse",
+  "text": "sudo privilege escalation root command linux",
+  "next": "Review sudoers rules for the account and the command history."
+ }
+]

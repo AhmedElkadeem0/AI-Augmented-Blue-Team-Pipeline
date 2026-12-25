@@ -1,0 +1,38 @@
+# Blue SOC: CNC 411 defence pipeline
+
+Reads FortiGate, Cisco, Suricata, Windows/AD and Linux logs, detects attacks with rules and machine learning,
+explains each alert, and contains threats behind a safety gate. Lab use only.
+
+**Containment is simulated.** The system prints the vendor calls it would make. No device is changed.
+
+```
+logs -> normalize.py -> detect.py -> pipeline.py -> soar.py -> GRC record (or out/outbox.jsonl)
+         one schema     rules + ML    incidents     gate
+                        + SHAP        + triage.py   + audit
+```
+
+## Run
+
+```sh
+pip install -r requirements.txt
+python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
+python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants
+./check.sh                  # everything, in parallel
+
+cp .env.example .env        # fill in both tokens
+docker compose up --build   # API on http://127.0.0.1:8411, docs at /docs
+```
+
+| Endpoint | Token | Purpose |
+|---|---|---|
+| `POST /api/v1/events` | ingest | `{"batch_id": "...", "logs": [{"source": "windows", "raw": "..."}]}` |
+| `GET /api/v1/incidents` | analyst | Incidents with explanation, brief and actions |
+| `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
+| `GET /health` | none | Status and audit-chain check |
+
+## Real lab
+
+`lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd. `python3 -m lab.collect --since <time>`
+pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures stay in git-ignored folders.
+
+Design answers: [docs/DECISIONS.md](docs/DECISIONS.md). What is done and missing: [docs/STATUS.md](docs/STATUS.md).

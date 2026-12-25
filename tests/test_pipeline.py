@@ -1,0 +1,81 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import httpx
+
+from blue import simulate as s
+from blue.detect import Detector
+from tests.common import detector, pipeline
+
+RUN = "7b0c2f0e-5a0e-4d53-9d0a-0c4110000001"
+
+
+class EndToEnd(unittest.TestCase):
+    def replay(self):
+        p = pipeline()
+        attacks, noise = s.scenarios()
+        p.ingest(noise + [(a, f"{b} X-Exercise-Run-ID={RUN}") for g in attacks.values() for a, b in g], "b1")
+        return p, {i["actor"]: i for i in p.incidents.values()}
+
+    def test_three_scenarios(self):
+        p, got = self.replay()
+        for ip, asset, techniques, status in (("10.20.1.66", "merchant-portal", {"T1557.002", "T1071.004"}, "pending_approval"),
+                                              ("10.20.2.77", "dc01", {"T1110.003", "T1558.003"}, "pending_approval"),
+                                              ("10.20.3.88", "support-assistant", {"T1053.003", "T1110.001"}, "contained")):
+            r = p.record(got[ip])
+            self.assertEqual((r["target_asset"], r["residual_status"], r["exercise_run_id"]), (asset, status, RUN))
+            self.assertLessEqual(techniques, set(r["mitre_technique_ids"]))
+            self.assertTrue(r["explanation"]["features"] and r["explanation"]["evidence"] and r["explanation"]["reasoning"])
+            self.assertIsNone(r["mttr_sec"])
+            self.assertEqual(r["mttc_sec"] is None, status != "contained")
+
+    def test_approval_completes_the_incident(self):
+        p, got = self.replay()
+        i = got["10.20.2.77"]
+        for n in range(len(i["actions"])):
+            self.assertEqual(p.record(i)["residual_status"], "pending_approval")
+            p.decide(i["id"], n, True, "ana", "confirmed")
+        self.assertEqual(p.record(i)["residual_status"], "contained")
+        self.assertIsNotNone(p.record(i)["mttc_sec"])
+
+    def test_repeated_batch_and_later_batch(self):
+        p = pipeline()
+        logs = s.scenarios()[0]["linux"]
+        first = p.ingest(logs, "x")
+        count = len(p.events)
+        self.assertEqual(p.ingest(logs, "x"), first)
+        self.assertEqual(len(p.events), count)
+        p.ingest([s.ssh(s.START + 3200, "user05", "10.20.3.88", False, "support-assistant")], "y")
+        self.assertEqual(len(p.incidents), 1)
+        self.assertEqual(len(next(iter(p.incidents.values()))["actions"]), 1)
+
+    def test_benign_windows_never_cause_automatic_containment(self):
+        p = pipeline()
+        for label, _, logs in s.dataset(11, 300):
+            if not label:
+                p.ingest(logs)
+        self.assertFalse(p.soar.enforced)
+
+    def test_rule_without_model_support_is_uncertain(self):
+        from blue.normalize import attribute_actors, normalize
+        events = attribute_actors([normalize(*x) for x in s.scenarios()[0]["windows_ad"]])
+        with patch.object(Detector, "score", lambda self, X: __import__("numpy").full(len(X), 0.01)):
+            self.assertEqual(detector().judge(events).label, "uncertain")
+
+    def test_ids_alert_alone_goes_to_a_person(self):
+        import json
+        p = pipeline()
+        p.ingest([("suricata", json.dumps({"timestamp": "2026-12-01T00:00:10+0000", "event_type": "alert", "src_ip": "10.20.0.9",
+                   "dest_ip": "10.10.0.40", "alert": {"signature": "X", "signature_id": 9, "severity": 1}}))])
+        i, = p.incidents.values()
+        self.assertEqual((i["label"], p.record(i)["residual_status"], p.record(i)["mitre_technique_id"]), ("uncertain", "pending_approval", "unknown"))
+        self.assertFalse(p.soar.enforced)
+
+    def test_grc_outage_keeps_the_record(self):
+        p = pipeline()
+        with patch.dict(os.environ, GRC_URL="http://127.0.0.1:9"), patch.object(httpx, "post", side_effect=httpx.ConnectError("down")):
+            p.ingest(s.scenarios()[0]["linux"])
+        self.assertEqual(len((p.out / "outbox.jsonl").read_text().splitlines()), 1)
+        self.assertIn("export_failed", (p.out / "audit.jsonl").read_text())

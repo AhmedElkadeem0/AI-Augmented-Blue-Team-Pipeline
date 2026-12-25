@@ -1,0 +1,12 @@
+services:
+  blue:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8411:8411"]
+    volumes: ["evidence:/app/out"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  evidence:

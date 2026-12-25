@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "API-04 incident record",
+  "description": "First nine fields are the handout minimum. mttc_sec/mttr_sec are null until that step has really happened.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "incident_id",
+    "exercise_run_id",
+    "target_asset",
+    "mitre_technique_id",
+    "mttd_sec",
+    "mttc_sec",
+    "mttr_sec",
+    "containment_action",
+    "residual_status",
+    "mitre_technique_ids",
+    "detected_at_utc",
+    "confidence",
+    "explanation",
+    "execution_mode"
+  ],
+  "properties": {
+    "incident_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "exercise_run_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "target_asset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mitre_technique_id": {
+      "type": "string",
+      "pattern": "^(T[0-9]{4}([.][0-9]{3})?|unknown)$"
+    },
+    "mttd_sec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "mttc_sec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "mttr_sec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "containment_action": {
+      "type": "string",
+      "minLength": 1
+    },
+    "residual_status": {
+      "enum": [
+        "open",
+        "pending_approval",
+        "contained",
+        "rejected"
+      ]
+    },
+    "mitre_technique_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "detected_at_utc": {
+      "type": "string",
+      "minLength": 1
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "explanation": {
+      "type": "object",
+      "required": [
+        "reasoning",
+        "evidence",
+        "features"
+      ]
+    },
+    "execution_mode": {
+      "enum": [
+        "simulated",
+        "none"
+      ]
+    }
+  }
+}

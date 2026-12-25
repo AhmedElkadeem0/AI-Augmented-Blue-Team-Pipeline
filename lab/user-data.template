@@ -1,0 +1,38 @@
+#cloud-config
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard: {layout: us}
+  shutdown: poweroff
+  storage:
+    layout: {name: direct}
+    swap: {size: 0}
+  network:
+    version: 2
+    ethernets:
+      enp0s3: {dhcp4: true, optional: true}
+      enp0s8: {dhcp4: false, addresses: [192.168.56.20/24], optional: true}
+  identity:
+    hostname: '@@VBOX_INSERT_HOSTNAME_WITHOUT_DOMAIN@@'
+    username: '@@VBOX_INSERT_USER_LOGIN@@'
+    realname: '@@VBOX_INSERT_USER_FULL_NAME@@'
+    password: '@@VBOX_INSERT_USER_PASSWORD_SHACRYPT512@@'
+  ssh:
+    install-server: true
+    allow-pw: true
+    authorized-keys: ['__SSH_KEY__']
+  packages: [auditd]
+  user-data:
+    timezone: Etc/UTC
+  late-commands:
+    - |
+      cat > /target/etc/audit/rules.d/blue.rules <<'R'
+      -w /etc/crontab -p wa -k cron_persist
+      -w /etc/cron.d -p wa -k cron_persist
+      -w /etc/cron.hourly -p wa -k cron_persist
+      -w /etc/cron.daily -p wa -k cron_persist
+      -w /var/spool/cron -p wa -k cron_persist
+      R
+    - sed -i -e 's/^name_format.*/name_format = HOSTNAME/' -e 's/^log_format.*/log_format = ENRICHED/' -e 's/^log_group.*/log_group = adm/' /target/etc/audit/auditd.conf
+    - echo '@@VBOX_INSERT_USER_LOGIN@@ ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-lab
+    - chmod 440 /target/etc/sudoers.d/90-lab

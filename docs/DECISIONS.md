@@ -1,0 +1,40 @@
+# Design decisions (handout section 4)
+
+**One log schema.** Each vendor has one small parser that returns the SRS M05-04 fields. Unsupported logs are
+rejected with a reason, never guessed. To add a vendor, add one function to `PARSERS`.
+
+**Windows input.** Real Windows Security logs arrive as event-XML, one `<Event>` per line, from `Get-WinEvent ... .ToXml()` or `wevtutil /f:xml`. The simulator emits the same fields as JSON. Both become one canonical event, so detection code never knows which it was. Tested against 2,377 real events.
+
+**High-signal artifacts.** Windows 4624, 4625, 4769 and 4688; Linux sshd, sudo and one auditd key on cron
+directories; Cisco DAI and ASA denies; FortiGate DNS. Watching one auditd key keeps endpoint load low, but
+its actual cost has not been measured.
+
+**Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning and cron
+changes after failed logons. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
+
+**Confidence is not explanation.** Confidence is the model's score. The explanation lists the rule, the SHAP
+contribution of each feature, and the raw log lines. If a rule matches but the model disagrees, the result is
+*uncertain*. An earlier version gave rule matches a fixed 0.99, which would have auto-blocked an administrator.
+
+**No cheating (DEP-02).** Exercise tags are removed before parsing and stored apart. `extract()` reads only named
+fields. A test proves that adding tags changes neither the features nor the rules.
+
+**Vendor-neutral response.** Detection asks for `block_ip` or `disable_user`. Drivers translate this for FortiGate,
+Cisco ASA, Linux and Windows.
+
+**Who decides.**
+
+| Situation | Result |
+|---|---|
+| Tier 3/4 asset, malicious, score of at least 0.9, evidence attached | Automatic block |
+| Tier 1/2 asset, unknown asset, uncertain result, disabling an account, source is a company asset | Person decides, with the explanation shown |
+| Domain controller, gateway, DNS, SIEM, GRC server, address outside the lab, unsafe name | Refused, even for a person |
+
+**Event retention.** The service keeps the most recent 100,000 events to bound memory, trimmed after detection, not before. An earlier design kept only the last two hours relative to the newest event, which silently dropped almost everything when replaying a multi-week log file.
+
+**Times.** MTTD runs from the first evidence to the event that completed detection, in log time. MTTC runs from
+incident creation to the last action, in real time, including any wait for approval. MTTR stays null because nothing measures
+recovery yet.
+
+**LLM (OQ-01).** Optional and local through Ollama. It only rewrites the finished brief, never sees raw logs, and
+cannot affect detection or response.

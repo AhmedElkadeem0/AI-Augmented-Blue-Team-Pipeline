@@ -1,0 +1,175 @@
+"""Connects the stages: logs -> events -> verdicts -> incidents -> gate -> GRC record."""
+import json
+import os
+import time
+import uuid
+from dataclasses import asdict
+from pathlib import Path
+
+import httpx
+from jsonschema import Draft202012Validator, FormatChecker
+
+from . import simulate
+from .detect import Detector, extract, rules, windows_of
+from .normalize import ParseError, attribute_actors, iso, normalize
+from .soar import Action, Audit, Soar
+from .triage import brief
+from datetime import datetime, timezone
+
+ROOT = Path(__file__).parents[1]
+GAP, MAX_EVENTS = 1800, 100_000     # join activity within 30 min; cap retained events for memory
+
+
+def validator(name):
+    return Draft202012Validator(json.loads((ROOT / "contracts" / name).read_text()), format_checker=FormatChecker())
+
+
+def load_assets():
+    """API-01 from GRC when GRC_URL is set, otherwise the local fixture. Invalid data stops startup."""
+    url = os.getenv("GRC_URL")
+    rows = httpx.get(f"{url}/api/v1/assets/profile", timeout=5).raise_for_status().json() if url \
+        else json.loads((ROOT / "data/assets.json").read_text())
+    validator("assets.schema.json").validate(rows)
+    if len({r["asset_id"] for r in rows}) != len(rows):
+        raise ValueError("duplicate asset_id")
+    return rows
+
+
+def vectors(seed, n, kinds=None):
+    X, y, k, groups = [], [], [], []
+    for label, kind, logs in simulate.dataset(seed, n, kinds):
+        events = attribute_actors([normalize(*log) for log in logs])
+        X.append(list(extract(events).values())); y.append(label); k.append(kind); groups.append(events)
+    return X, y, k, groups
+
+
+def train():
+    X, y, *_ = vectors(1, 1600)
+    detector = Detector().fit(X, y)
+    X, y, *_ = vectors(2, 800)
+    detector.tune(X, y)
+    return detector
+
+
+class Pipeline:
+    def __init__(self, detector, assets, out=ROOT / "out"):
+        self.detector, self.out = detector, Path(out)
+        self.assets = {a["asset_id"]: a for a in assets}
+        self.lookup = {a[key].split(".invalid")[0].lower(): a for a in assets for key in ("asset_id", "hostname")}
+        self.by_ip = {a["ip_or_url"]: a for a in assets}
+        self.audit = Audit(self.out / "audit.jsonl")
+        self.soar = Soar(self.audit)
+        self.events, self.incidents, self.batches = [], {}, {}
+        self.contract = validator("incident.schema.json")
+
+    def ingest(self, logs, batch_id=None):
+        """A repeated batch_id returns the first result and changes nothing."""
+        if batch_id and batch_id in self.batches:
+            return self.batches[batch_id]
+        new, rejected = [], []
+        for i, (source, raw) in enumerate(logs):
+            try:
+                new.append(normalize(source, raw))
+            except ParseError as error:
+                rejected.append({"index": i, "error": str(error)})
+        self.events = attribute_actors(self.events + new)
+        fresh = {id(e) for e in new}
+        touched = {e.actor for e in self.events if id(e) in fresh}
+        changed, groups = [], [w for (a, _), w in sorted(windows_of(self.events).items()) if a in touched]
+        judged = [(w, v) for w, v in zip(groups, self.detector.judge_many(groups)) if v.label != "benign"]
+        for actor in sorted(touched):
+            found = [(w, v) for w, v in judged if w[0].actor == actor]
+            changed += self.correlate(actor, found)
+        if len(self.events) > MAX_EVENTS:        # bound memory without discarding a historical batch mid-analysis
+            self.events = self.events[-MAX_EVENTS:]
+        result = {"accepted": len(new), "rejected": rejected, "incidents": changed}
+        if batch_id:
+            self.batches[batch_id] = result
+        return result
+
+    def correlate(self, actor, found):
+        chains = []
+        for window, verdict in found:
+            if chains and window[0].ts - chains[-1][-1][0][-1].ts <= GAP:
+                chains[-1].append((window, verdict))
+            else:
+                chains.append([(window, verdict)])
+        return [self.open(actor, chain) for chain in chains]
+
+    def asset_of(self, events):
+        hits = [a for e in events for a in (self.lookup.get(e.host_id), self.by_ip.get(e.dst_ip)) if a]
+        return min(hits, key=lambda a: a["criticality_tier"]) if hits else None
+
+    def open(self, actor, chain):
+        evidence = [e for _, v in chain for e in v.evidence]
+        first = min(e.ts for e in evidence)
+        same = next((i for i in self.incidents.values() if i["actor"] == actor and i["first"] - GAP <= first <= i["last"] + GAP), None)
+        worst = max((v for _, v in chain), key=lambda v: (v.label == "malicious", v.confidence))
+        asset = self.asset_of(evidence)
+        techniques = list(dict.fromkeys(t for _, v in chain for t in v.techniques))
+        if len(chain) > 1:
+            worst.explanation["reasoning"] += f" Part of {len(chain)} linked windows from the same source."
+        runs = {e.correlation["exercise_run_id"] for e in evidence} - {None}
+        incident = same or {"id": str(uuid.uuid4()), "actor": actor, "actions": [], "mttc": None, "opened": time.monotonic(),
+                            "detected": self.detected_at(*chain[0])}
+        incident.update(first=min(first, incident.get("first", first)), last=max(e.ts for e in evidence), label=worst.label,
+                        confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
+                        run=runs.pop() if len(runs) == 1 else None, explanation=worst.explanation,
+                        brief=brief(techniques, worst.explanation, asset, actor))
+        self.incidents[incident["id"]] = incident
+        wanted = [("block_ip", actor)] if not actor.startswith("host:") else []
+        wanted += [("disable_user", u) for u in sorted({e.user for e in evidence if e.source == "windows" and e.kind == "kerberos_tgs"})]
+        done = {(a.intent, a.target) for a in incident["actions"]}
+        for want in wanted:
+            if want not in done:
+                incident["actions"].append(self.soar.submit(Action(*want), asset, worst.label, worst.confidence, worst.explanation, self.by_ip))
+        self.finish(incident)
+        return incident["id"]
+
+    @staticmethod
+    def detected_at(events, verdict):
+        """Rules fire on the first event that completes them. The model scores the whole window."""
+        if verdict.explanation["basis"] == "rule+model":
+            for i in range(1, len(events) + 1):
+                if rules(events[:i]):
+                    return events[i - 1].ts
+        return events[-1].ts
+
+    def decide(self, incident_id, index, approve, analyst, reason):
+        incident = self.incidents[incident_id]
+        self.soar.decide(incident["actions"][index], approve, analyst, reason)
+        self.finish(incident)
+
+    def finish(self, incident):
+        states = [a.status for a in incident["actions"]]
+        incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if states and set(states) == {"simulated"}
+                                else "rejected" if "rejected" in states else "open")
+        if incident["residual"] == "contained" and incident["mttc"] is None:
+            incident["mttc"] = round(time.monotonic() - incident["opened"], 4)
+        self.export(incident)
+
+    def record(self, i):
+        simulated = any(a.status == "simulated" for a in i["actions"])
+        r = {"incident_id": i["id"], "exercise_run_id": i["run"], "target_asset": i["asset"]["asset_id"] if i["asset"] else "unknown",
+             "mitre_technique_id": i["techniques"][0] if i["techniques"] else "unknown", "mttd_sec": round(max(0, i["detected"] - i["first"]), 3),
+             "mttc_sec": i["mttc"], "mttr_sec": None,
+             "containment_action": "; ".join(f"{a.intent}:{a.target}={a.status}" for a in i["actions"]) or "none",
+             "residual_status": i["residual"], "mitre_technique_ids": i["techniques"], "detected_at_utc": iso(datetime.fromtimestamp(i["detected"], timezone.utc)),
+             "confidence": i["confidence"], "explanation": i["explanation"], "execution_mode": "simulated" if simulated else "none"}
+        self.contract.validate(r)
+        return r
+
+    def export(self, incident):
+        """Send to GRC. If GRC is unset or down, keep the record in the outbox."""
+        record, url = self.record(incident), os.getenv("GRC_URL")
+        if url:
+            try:
+                httpx.post(f"{url}/api/v1/incidents", json=record, timeout=5).raise_for_status()
+                return
+            except httpx.HTTPError as error:
+                self.audit.write("export_failed", incident_id=record["incident_id"], error=type(error).__name__)
+        with (self.out / "outbox.jsonl").open("a") as f:
+            f.write(json.dumps(record) + "\n")
+
+    def view(self, i):
+        return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]]}
