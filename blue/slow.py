@@ -31,6 +31,18 @@ def parent(name):
     return ".".join(parts[-take:]) if len(parts) > take else None
 
 
+def public_suffix(domain):
+    """True for names such as co.uk, under which anyone can register."""
+    parts = domain.split(".")
+    return len(parts) < 2 or (len(parts) == 2 and len(parts[1]) == 2 and parts[0] in SECOND_LEVEL)
+
+
+def is_trusted(name, trusted):
+    """A trusted domain covers itself and everything below it, matched on whole labels."""
+    parts = name.rstrip(".").split(".")
+    return any(".".join(parts[i:]) in trusted for i in range(len(parts)))
+
+
 def spans(events, limit, add, drop, enough):
     """Slide a window over time-ordered events. Yield (events, completion time), joining overlapping hits."""
     times, lo, hit = [e.ts for e in events], 0, None
@@ -67,11 +79,12 @@ def spraying(events):
                        evidence, completed)
 
 
-def tunnelling(events, clients):
+def tunnelling(events, clients, trusted=frozenset()):
     """Many names, almost never repeated, under a domain hardly anyone else uses. Ignores how random they look."""
     by_domain = defaultdict(lambda: defaultdict(list))      # two sensors may report the same query, so keep them apart
     for e in events:
-        if e.kind == "dns_query" and (domain := parent(e.attrs["qname"])) and len(clients[domain]) <= DNS_CLIENTS:
+        if e.kind == "dns_query" and (domain := parent(e.attrs["qname"])) and len(clients[domain]) <= DNS_CLIENTS \
+                and not is_trusted(e.attrs["qname"], trusted):
             by_domain[domain][e.source].append(e)
     for domain, sensors in by_domain.items():
         names = Counter()
@@ -88,15 +101,16 @@ def tunnelling(events, clients):
                            [{"feature": "slow_dns_names", "meaning": "different DNS names under one rare domain", "value": n}], found, completed)
 
 
-def campaigns(events, actors=None):
-    """Return {actor: [Campaign]}. `events` must be attributed and in time order; rarity is judged on all of them."""
+def campaigns(events, actors=None, trusted=frozenset()):
+    """Return {actor: [Campaign]}. `events` must be attributed and in time order; rarity is judged on all of them.
+    `trusted` domains are skipped by the DNS check only."""
     clients, by_actor = defaultdict(set), defaultdict(list)
     for e in events:
         if e.kind == "dns_query" and (domain := parent(e.attrs["qname"])):
             clients[domain].add(e.actor)
         if actors is None or e.actor in actors:
             by_actor[e.actor].append(e)
-    found = {a: [*spraying(mine), *tunnelling(mine, clients)] for a, mine in by_actor.items()}
+    found = {a: [*spraying(mine), *tunnelling(mine, clients, trusted)] for a, mine in by_actor.items()}
     # Anything that fits in one short window is the job of detect.py.
     return {a: kept for a, cs in found.items() if (kept := [c for c in cs if c.evidence[-1].ts - c.evidence[0].ts > WINDOW])}
 

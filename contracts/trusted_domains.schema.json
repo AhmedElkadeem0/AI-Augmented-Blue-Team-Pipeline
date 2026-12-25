@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Domains a person has reviewed and that the slow DNS check should ignore",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["domain", "reason", "reviewed_by", "reviewed_on"],
+    "properties": {
+      "domain": {"type": "string", "pattern": "^([a-z0-9_]([a-z0-9_-]*[a-z0-9_])?\\.)+[a-z][a-z0-9-]*[a-z0-9]$"},
+      "reason": {"type": "string", "pattern": "\\S"},
+      "reviewed_by": {"type": "string", "pattern": "\\S"},
+      "reviewed_on": {"type": "string", "format": "date"}
+    }
+  }
+}

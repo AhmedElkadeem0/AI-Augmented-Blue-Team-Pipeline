@@ -30,7 +30,9 @@
 - **What the slow checks still miss.** Fewer than 20 DNS names in 6 hours, or fewer than 8 accounts in 24 hours (0/40 for both).
   They also miss attacks spread over many source addresses or domains, and a tunnel domain queried by 3 or more clients.
 - **Known false alarm.** A legitimate site with hashed names that only one or two people visit looks the same as a tunnel (40/40 flagged).
-  Shared offices were flagged 1/40. These go to a person and never block automatically. An allowlist of reviewed domains is the likely fix.
+  Shared offices were flagged 1/40. These go to a person and never block automatically. Adding the reviewed
+  domain to `data/trusted_domains.json` removes the alarm (0/40) without changing attack detection. The list ships empty.
+- **Trust is a blind spot.** A tunnel under a trusted domain is missed by the slow check. The five-minute model still looks at it.
 - `blue.evaluate` still shows `drift_tunnel` and most `drift_spray` as benign. It judges single windows, so the slow checks do not apply there.
 - The addresses in `data/assets.json` are invented lab values. Replace them with your own, and update `LAB` and
   `PROTECTED` in `blue/soar.py`.

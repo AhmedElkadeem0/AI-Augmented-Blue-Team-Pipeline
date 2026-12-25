@@ -31,6 +31,14 @@ docker compose up --build   # API on http://127.0.0.1:8411, docs at /docs
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
 | `GET /health` | none | Status and audit-chain check |
 
+## Trusted domains
+
+If the slow DNS check flags a site you have reviewed, add it to `data/trusted_domains.json` and restart:
+
+```json
+[{"domain": "assets.shop.example", "reason": "Shop image host", "reviewed_by": "ana", "reviewed_on": "2026-12-26"}]
+```
+
 ## Real lab
 
 `lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd. `python3 -m lab.collect --since <time>`

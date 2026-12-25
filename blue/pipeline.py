@@ -35,6 +35,16 @@ def load_assets():
     return rows
 
 
+def load_trusted(path=ROOT / "data/trusted_domains.json"):
+    """Domains a person reviewed. Invalid data stops startup, because a bad entry would hide attacks."""
+    rows = json.loads(Path(path).read_text())
+    validator("trusted_domains.schema.json").validate(rows)
+    for r in rows:
+        if slow.public_suffix(r["domain"]):
+            raise ValueError(f"{r['domain']} is too broad to trust: anyone can register a name under it")
+    return frozenset(r["domain"] for r in rows)
+
+
 def vectors(seed, n, kinds=None):
     X, y, k, groups = [], [], [], []
     for label, kind, logs in simulate.dataset(seed, n, kinds):
@@ -52,7 +62,8 @@ def train():
 
 
 class Pipeline:
-    def __init__(self, detector, assets, out=ROOT / "out"):
+    def __init__(self, detector, assets, out=ROOT / "out", trusted=None):
+        self.trusted = load_trusted() if trusted is None else frozenset(trusted)
         self.detector, self.out = detector, Path(out)
         self.assets = {a["asset_id"]: a for a in assets}
         self.lookup = {a[key].split(".invalid")[0].lower(): a for a in assets for key in ("asset_id", "hostname")}
@@ -77,7 +88,7 @@ class Pipeline:
         touched = {e.actor for e in self.events if id(e) in fresh}
         changed, groups = [], [w for (a, _), w in sorted(windows_of(self.events).items()) if a in touched]
         judged = list(zip(groups, self.detector.judge_many(groups)))
-        campaigns = slow.campaigns(self.events, touched)
+        campaigns = slow.campaigns(self.events, touched, self.trusted)
         for actor in sorted(touched):
             mine = [(w, v) for w, v in judged if w[0].actor == actor]
             found = [(w, v) for w, v in mine if v.label != "benign"]
