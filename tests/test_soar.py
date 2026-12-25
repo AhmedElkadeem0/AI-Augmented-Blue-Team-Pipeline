@@ -67,6 +67,41 @@ class Gate(unittest.TestCase):
             self.assertIn(f"-RemoteAddress 0.0.0.0-{before},{after}-255.255.255.255 -Action Block", calls)
             self.assertEqual({c.split(":")[0] for c in a.vendor_calls}, {"fortigate", "cisco_asa", "linux", "windows"})
 
+    def test_release_reverses_every_command(self):
+        for intent, target, address in (("block_ip", "10.20.0.9", None), ("disable_user", "user01", None), ("isolate_host", "support-assistant", "10.10.0.40")):
+            a = self.soar.submit(Action(intent, target, address=address), self.assets[1], "malicious", 1.0, WHY, self.ips)
+            with self.assertRaises(ValueError):       # nothing is in force yet
+                self.soar.release([a], "ana", "clean")
+            self.soar.decide(a, True, "ana", "confirmed")
+            with self.assertRaises(ValueError):
+                self.soar.release([a], "ana", "  ")
+            self.assertIn((intent, target), self.soar.enforced)
+            self.soar.release([a], "bo", "clean")
+            self.assertEqual((a.status, a.released_by, a.release_reason, a.approved_by), ("released", "bo", "clean", "ana"))
+            self.assertEqual(len(a.release_calls), len(a.vendor_calls))
+            self.assertFalse(self.soar.enforced)
+            with self.assertRaises(ValueError):
+                self.soar.release([a], "bo", "again")
+            pairs = {"iptables -I": "iptables -D", "New-Net": "Remove-Net", "Disable-": "Enable-", ": shun": ": no shun", "add_users": "clear_users", "POST /api/v2/cmdb": "DELETE /api/v2/cmdb"}
+            for done, undone in pairs.items():
+                self.assertEqual(sum(done in c for c in a.vendor_calls), sum(undone in c for c in a.release_calls), done)
+            rule = lambda c: c.split("PUT ", 1)[1].removeprefix("1 ").removeprefix("2 ")
+            tables = lambda calls: [rule(c) for c in calls if "iptables" in c]
+            self.assertEqual(tables(a.vendor_calls), tables(a.release_calls))
+        self.assertTrue(self.soar.audit.verify())
+        self.assertEqual(self.path.read_text().count("human_release"), 3)
+
+    def test_released_target_is_never_acted_on_automatically(self):
+        a = self.submit()
+        self.assertEqual(a.status, "simulated")
+        self.soar.release([a], "ana", "false alarm")
+        again = self.submit()
+        self.assertEqual(again.status, "pending_approval")
+        self.assertIn("released it earlier", again.gate_reason)
+        self.assertEqual(self.submit("10.20.0.10").status, "simulated")      # other addresses are not affected
+        self.soar.decide(again, True, "ana", "it was real")
+        self.assertEqual(self.soar.enforced, {("block_ip", "10.20.0.9"), ("block_ip", "10.20.0.10")})
+
     def test_decision_needs_reason_and_happens_once(self):
         a = self.submit(tier=1)
         with self.assertRaises(ValueError):

@@ -24,11 +24,15 @@ USER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")      # nothing a shell or PowerS
 class Action:
     intent: str                    # block_ip | disable_user | isolate_host
     target: str
-    status: str = "proposed"       # simulated | pending_approval | refused | rejected
+    status: str = "proposed"       # simulated | pending_approval | refused | rejected | released
     gate_reason: str = ""
     approved_by: str | None = None
     vendor_calls: list = field(default_factory=list)
     address: str | None = None     # isolate_host only: the inventory address of the target
+    released_by: str | None = None
+    release_reason: str = ""
+    release_calls: list = field(default_factory=list)
+    released_at_event: float | None = None      # log time of the newest evidence when it was released
 
 
 def siem_for(address):
@@ -38,42 +42,46 @@ def siem_for(address):
     return ipaddress.ip_address((near or siems)[0])
 
 
-def fortigate(a):
+# Each driver returns the calls that apply an action or, with undo=True, the calls that take the same action back.
+def fortigate(a, undo=False):
     if a.intent == "isolate_host":
-        return [f'POST /api/v2/monitor/user/banned/add_users {{"ip_addresses":["{a.address}"],"expiry":0}}']
+        return [f'POST /api/v2/monitor/user/banned/clear_users {{"ip_addresses":["{a.address}"]}}' if undo else
+                f'POST /api/v2/monitor/user/banned/add_users {{"ip_addresses":["{a.address}"],"expiry":0}}']
     if a.intent == "block_ip":
         name = f"blue-{a.target}"
+        if undo:        # the group first: an address still in use cannot be deleted
+            return [f"DELETE /api/v2/cmdb/firewall/addrgrp/BLUE_BLOCKED/member/{name}", f"DELETE /api/v2/cmdb/firewall/address/{name}"]
         return [f'POST /api/v2/cmdb/firewall/address {{"name":"{name}","subnet":"{a.target}/32"}}',
                 f'POST /api/v2/cmdb/firewall/addrgrp/BLUE_BLOCKED/member {{"name":"{name}"}}']
 
 
-def cisco_asa(a):
-    if a.intent == "isolate_host":
-        return [f"shun {a.address}"]
-    if a.intent == "block_ip":
-        return [f"shun {a.target}"]
+def cisco_asa(a, undo=False):
+    if a.intent in ("block_ip", "isolate_host"):
+        return [f"{'no ' if undo else ''}shun {a.address or a.target}"]
 
 
-def linux(a):
+def linux(a, undo=False):
     if a.intent == "isolate_host":
         siem = siem_for(a.address)
-        return [f"on {a.address}: {c}" for c in (
-            f"iptables -I INPUT 1 -s {siem} -j ACCEPT", "iptables -I INPUT 2 ! -i lo -j DROP",
-            f"iptables -I OUTPUT 1 -d {siem} -j ACCEPT", "iptables -I OUTPUT 2 ! -o lo -j DROP")]
+        rules = [("INPUT", 1, f"-s {siem} -j ACCEPT"), ("INPUT", 2, "! -i lo -j DROP"),
+                 ("OUTPUT", 1, f"-d {siem} -j ACCEPT"), ("OUTPUT", 2, "! -o lo -j DROP")]
+        return [f"on {a.address}: iptables " + (f"-D {chain} {rule}" if undo else f"-I {chain} {n} {rule}") for chain, n, rule in rules]
     if a.intent == "block_ip":
-        return [f"iptables -I INPUT -s {a.target} -j DROP"]
+        return [f"iptables {'-D' if undo else '-I'} INPUT -s {a.target} -j DROP"]
 
 
-def windows(a):
+def windows(a, undo=False):
     if a.intent == "isolate_host":      # a block rule beats every allow rule, so the SIEM is left out of its range
         siem = siem_for(a.address)
         others = f"0.0.0.0-{siem - 1},{siem + 1}-255.255.255.255"
-        return [f"on {a.address}: New-NetFirewallRule -DisplayName blue-isolate-{way} -Direction {way} -RemoteAddress {others} -Action Block"
+        return [f"on {a.address}: " + (f"Remove-NetFirewallRule -DisplayName blue-isolate-{way}" if undo else
+                f"New-NetFirewallRule -DisplayName blue-isolate-{way} -Direction {way} -RemoteAddress {others} -Action Block")
                 for way in ("Inbound", "Outbound")]
     if a.intent == "block_ip":
-        return [f"New-NetFirewallRule -DisplayName blue-{a.target} -Direction Inbound -RemoteAddress {a.target} -Action Block"]
+        return [f"Remove-NetFirewallRule -DisplayName blue-{a.target}" if undo else
+                f"New-NetFirewallRule -DisplayName blue-{a.target} -Direction Inbound -RemoteAddress {a.target} -Action Block"]
     if a.intent == "disable_user":
-        return [f"Disable-ADAccount -Identity {a.target}"]
+        return [f"{'Enable' if undo else 'Disable'}-ADAccount -Identity {a.target}"]
 
 
 DRIVERS = {"fortigate": fortigate, "cisco_asa": cisco_asa, "linux": linux, "windows": windows}
@@ -112,6 +120,7 @@ class Soar:
     def __init__(self, audit, auto_confidence=0.9):
         self.audit, self.auto_confidence = audit, auto_confidence
         self.enforced = set()
+        self.released = set()      # targets a person set free: only a person may act on them again
 
     def refuse_reason(self, a):
         """Hard limits. Human approval cannot override these."""
@@ -140,6 +149,7 @@ class Soar:
             (asset is not None and asset["criticality_tier"] <= 2, f"{asset and asset['asset_id']} is a Tier {asset and asset['criticality_tier']} asset"),
             (a.intent == "disable_user", "disabling an account is high impact"),
             (a.intent == "isolate_host", "isolating a host can cause an outage"),
+            ((a.intent, a.target) in self.released, "a person released it earlier"),
             (a.target in assets_by_ip, "the source address belongs to a company asset")) if bad]
         if refused:
             a.status, a.gate_reason = "refused", refused
@@ -156,6 +166,7 @@ class Soar:
             raise PermissionError(why)
         a.vendor_calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(a) or []]
         self.enforced.add((a.intent, a.target))
+        self.released.discard((a.intent, a.target))
         a.status = "simulated"
 
     def decide(self, a, approve, analyst, reason):
@@ -169,3 +180,17 @@ class Soar:
         else:
             a.status = "rejected"
         self.audit.write("human_decision", intent=a.intent, target=a.target, approved=approve, analyst=analyst, reason=reason)
+
+    def release(self, actions, analyst, reason):
+        """Take one enforced action back. `actions` are all records of it: the device holds one block, however many incidents asked."""
+        first = actions[0]
+        if any(a.status != "simulated" for a in actions):
+            raise ValueError(f"action is {first.status}, not in force")
+        if not reason.strip():
+            raise ValueError("a reason is required")
+        calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(first, undo=True) or []]
+        for a in actions:
+            a.status, a.released_by, a.release_reason, a.release_calls = "released", analyst, reason, list(calls)
+        self.enforced.discard((first.intent, first.target))
+        self.released.add((first.intent, first.target))
+        self.audit.write("human_release", intent=first.intent, target=first.target, analyst=analyst, reason=reason)

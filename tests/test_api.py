@@ -28,6 +28,12 @@ class Api(unittest.TestCase):
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=ingest).status_code, 401)
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=analyst).json()["residual_status"], "contained")
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=analyst).status_code, 409)
+            undo = {"analyst": "ana", "reason": "clean"}
+            for path, body, headers, code in (("9", undo, analyst, 404), ("0", undo, ingest, 401), ("0", {"analyst": "ana"}, analyst, 422), ("0", undo, analyst, 200), ("0", undo, analyst, 409)):
+                r = c.post(f"{url}/{path}/release", json=body, headers=headers)
+                self.assertEqual(r.status_code, code)
+                if code == 200:
+                    self.assertEqual((r.json()["residual_status"], r.json()["actions"][0]["status"]), ("open", "released"))
 
     def test_screen_is_served_locked_down_and_holds_no_data(self):
         c = TestClient(api.app)      # not started: the page must not need the pipeline or a token

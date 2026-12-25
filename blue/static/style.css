@@ -43,6 +43,7 @@ dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 dt { color: var(--soft); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 section li + li { margin-top: 4px; } section ul { padding-left: 20px; }
 .action + .action { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+details { margin-top: 10px; } summary { cursor: pointer; color: var(--accent); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .scroll { overflow-x: auto; margin-top: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }

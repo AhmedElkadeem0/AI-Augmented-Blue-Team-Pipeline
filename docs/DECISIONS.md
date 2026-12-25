@@ -43,6 +43,10 @@ attack, a host acting with no known remote source, or a host whose cron was chan
 whatever the tier or score. The host can still reach the SIEM. An incident with a backdoored host stays open until someone decides, even if the
 attacker's address was blocked automatically.
 
+**Undo.** An analyst can release any action in force, with a reason. The device holds one block however many incidents asked for it, so a release
+applies to all of them. If new evidence arrives afterwards the action is proposed again, but never applied automatically: a person set it free,
+so only a person may act on it again.
+
 **Event retention.** The service keeps the most recent 100,000 events to bound memory, trimmed after detection, not before. An earlier design kept only the last two hours relative to the newest event, which silently dropped almost everything when replaying a multi-week log file.
 
 **Restarts.** The API saves events, incidents and batch results in one SQLite file, one transaction per batch or decision. Events are saved

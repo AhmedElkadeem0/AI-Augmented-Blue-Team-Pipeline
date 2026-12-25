@@ -50,6 +50,15 @@ class Restart(unittest.TestCase):
         self.assertGreaterEqual(self.p.incidents[key]["mttc"], 0)
         self.assertTrue(self.p.audit.verify())
 
+    def test_release_is_remembered(self):
+        p = self.start()
+        p.ingest(s.scenarios()[0]["linux"], "x")
+        i, = p.incidents.values()
+        p.release(i["id"], 1, "ana", "false alarm")
+        before = self.views()
+        p = self.start()
+        self.assertEqual((self.views(), p.soar.enforced, p.soar.released), (before, set(), {("block_ip", "10.20.3.88")}))
+
     def test_slow_campaign_is_followed_across_restarts(self):
         logs = s.campaign(random.Random(1), s.START, IP, "slow_tunnel")
         for i in range(0, len(logs), 15):       # no single run sees the 20 names the check needs

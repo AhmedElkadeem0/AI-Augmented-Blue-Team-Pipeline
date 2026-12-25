@@ -38,6 +38,34 @@ class EndToEnd(unittest.TestCase):
         p.decide(got["10.20.3.88"]["id"], 0, True, "ana", "backdoor confirmed")
         self.assertEqual(p.record(got["10.20.3.88"])["residual_status"], "contained")
 
+    def linux_attack(self, p, offset=0):
+        """The Linux scenario, shifted in time."""
+        with patch.object(s, "START", s.START + offset):
+            p.ingest(s.scenarios(s.START + 3000)[0]["linux"])
+
+    def test_release_covers_all_incidents_and_a_continuing_attack_asks_again(self):
+        p = pipeline()
+        self.linux_attack(p)
+        self.linux_attack(p, 6 * 3600)
+        one, two = p.incidents.values()
+        block = lambda i: [a.status for a in i["actions"] if a.intent == "block_ip"]
+        self.assertEqual((block(one), block(two)), (["simulated"], ["simulated"]))
+        p.release(one["id"], 1, "ana", "shared address")
+        self.assertEqual((block(one), block(two)), (["released"], ["released"]))
+        self.assertFalse(p.soar.enforced)
+        p.decide(one["id"], 0, True, "ana", "backdoor")
+        r = p.record(one)
+        self.assertEqual((r["residual_status"], r["execution_mode"]), ("open", "simulated"))
+        self.assertIn("block_ip:10.20.3.88=released", r["containment_action"])
+        old = [s.ssh(s.START + 3021, "user05", "10.20.3.88", False, "support-assistant")]      # late, but not new activity
+        p.ingest(old)
+        self.assertEqual(block(one), ["released"])
+        self.linux_attack(p, 6 * 3600 + 600)       # the second attack goes on
+        self.assertEqual((block(one), block(two)), (["released"], ["released", "pending_approval"]))
+        self.linux_attack(p, 12 * 3600)            # and a new incident may not block by itself either
+        self.assertEqual(block(list(p.incidents.values())[2]), ["pending_approval"])
+        self.assertFalse({x for x in p.soar.enforced if x[0] == "block_ip"})
+
     def test_isolation_is_proposed_for_the_right_machine(self):
         attack = lambda ip: [s.dns(s.START + i * 3, ip, f"{'abcdefgh234567' * 3}{i}.t.evil.example") for i in range(60)]
         for logs, want in ((attack("10.10.0.30"), [("isolate_host", "recon-db", "pending_approval"), ("block_ip", "10.10.0.30", "pending_approval")]),

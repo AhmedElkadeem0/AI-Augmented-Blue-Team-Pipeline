@@ -6,11 +6,11 @@
 | M06-01 rules, M06-02 ML, M06-03 XAI | Done |
 | M06-04 triage | Done. The Ollama call is untested against a real model |
 | M06-05 confusion matrix and trade-off | Done on synthetic data |
-| M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls are generated but not sent or checked on devices |
+| M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated but not sent or checked on devices |
 | M07-02 human approval, M07-03 self-DoS guard | Done |
 | M07-04 virtual patch re-test | Not started (needs Red findings) |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
-| M01-06 analyst workspace | Done: list, explanation, evidence, approve and reject. Tested in Chromium. Decision history is only in the audit log |
+| M01-06 analyst workspace | Done: list, explanation, evidence, approve, reject and undo. Tested in Chromium. Decision history is only in the audit log |
 | E02-01 concept drift | Partly solved: slow campaigns are now flagged for a person, down to a speed limit (see below) |
 
 ## Real data processed so far
@@ -41,5 +41,7 @@
 - If the service dies while handling a batch or decision, the audit log can hold an entry for work that was not saved. Send the batch or decide again.
 - The audit chain detects edits, but not someone deleting the newest entries or rewriting the whole file.
 - **Isolation.** The generated host commands cover IPv4 only. The FortiGate and ASA calls stop only traffic that crosses the firewall. The inventory
-  has no operating system, so both Linux and Windows commands are listed. There is no action to undo an isolation, a block or a disabled account.
+  has no operating system, so both Linux and Windows commands are listed.
+- **After a release** the incident is reported to GRC as `open`, because the contract has no status for "cleaned up" or "false alarm". The reason is
+  kept with the action and in the audit log. Releases have no time limit or reminder.
 - The analyst's name is typed in, not verified, because all analysts share one token.

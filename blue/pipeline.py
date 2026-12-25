@@ -77,7 +77,9 @@ class Pipeline:
         self.store = Store(self.out / "state.db") if persist else None
         if self.store:
             self.events, self.incidents, self.batches = self.store.load()
-            self.soar.enforced = {(a.intent, a.target) for i in self.incidents.values() for a in i["actions"] if a.status == "simulated"}
+            past = [(a.status, (a.intent, a.target)) for i in self.incidents.values() for a in i["actions"]]
+            self.soar.enforced = {what for status, what in past if status == "simulated"}
+            self.soar.released = {what for status, what in past if status == "released"} - self.soar.enforced
 
     def ingest(self, logs, batch_id=None):
         """A repeated batch_id returns the first result and changes nothing."""
@@ -150,11 +152,12 @@ class Pipeline:
         self.incidents[incident["id"]] = incident
         wanted = [("block_ip", actor)] if not actor.startswith("host:") else []
         wanted += [("disable_user", u) for u in sorted({e.user for e in evidence if e.source == "windows" and e.kind == "kerberos_tgs"})]
+        # Ask once, but ask again if the attack went on after a person released the action.
+        done = {(a.intent, a.target) for a in incident["actions"] if a.status != "released" or last <= a.released_at_event}
         for name, host in self.compromised(actor, evidence):
-            if ("isolate_host", name) not in {(a.intent, a.target) for a in incident["actions"]}:
+            if ("isolate_host", name) not in done:
                 incident["actions"].append(self.soar.submit(Action("isolate_host", name, address=host and host["ip_or_url"]), host,
                                                             worst.label, worst.confidence, worst.explanation, self.by_ip))
-        done = {(a.intent, a.target) for a in incident["actions"]}
         for want in wanted:
             if want not in done:
                 incident["actions"].append(self.soar.submit(Action(*want), asset, worst.label, worst.confidence, worst.explanation, self.by_ip))
@@ -193,15 +196,30 @@ class Pipeline:
             self.store.save([incident])      # before the export, which can wait on the network
         self.export(incident)
 
+    def release(self, incident_id, index, analyst, reason):
+        """Undo an action in every incident that relies on it, so that none claims a block that is gone."""
+        chosen = self.incidents[incident_id]["actions"][index]
+        held = [(i, a) for i in self.incidents.values() for a in i["actions"]
+                if a is chosen or (a.status == "simulated" and (a.intent, a.target) == (chosen.intent, chosen.target))]
+        self.soar.release([chosen] + [a for _, a in held if a is not chosen], analyst, reason)
+        for i, a in held:
+            a.released_at_event = i["last"]
+            self.settle(i)
+        affected = list({i["id"]: i for i, _ in held}.values())
+        if self.store:
+            self.store.save(affected)
+        for i in affected:
+            self.export(i)
+
     def settle(self, incident):
         states = [a.status for a in incident["actions"]]
         incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if states and set(states) == {"simulated"}
-                                else "rejected" if "rejected" in states else "open")
+                                else "rejected" if "rejected" in states and "released" not in states else "open")
         if incident["residual"] == "contained" and incident["mttc"] is None:
             incident["mttc"] = round(max(0.0, time.time() - incident["opened"]), 4)
 
     def record(self, i):
-        simulated = any(a.status == "simulated" for a in i["actions"])
+        simulated = any(a.status in ("simulated", "released") for a in i["actions"])
         r = {"incident_id": i["id"], "exercise_run_id": i["run"], "target_asset": i["asset"]["asset_id"] if i["asset"] else "unknown",
              "mitre_technique_id": i["techniques"][0] if i["techniques"] else "unknown", "mttd_sec": round(max(0, i["detected"] - i["first"]), 3),
              "mttc_sec": i["mttc"], "mttr_sec": None,

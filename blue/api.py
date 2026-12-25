@@ -61,6 +61,11 @@ class Decision(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class Release(BaseModel):
+    analyst: str = Field(min_length=1, max_length=100)
+    reason: str = Field(min_length=3, max_length=1000)
+
+
 @app.get("/health")
 def health():
     with lock:       # so that a half-written entry is never read as tampering
@@ -82,12 +87,21 @@ def incidents():
 
 @app.post("/api/v1/incidents/{incident_id}/actions/{index}/decision", dependencies=[needs("BLUE_ANALYST_TOKEN")])
 def decide(incident_id: str, index: int, d: Decision):
+    return change(incident_id, index, lambda p: p.decide(incident_id, index, d.approve, d.analyst, d.reason))
+
+
+@app.post("/api/v1/incidents/{incident_id}/actions/{index}/release", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def release(incident_id: str, index: int, d: Release):
+    return change(incident_id, index, lambda p: p.release(incident_id, index, d.analyst, d.reason))
+
+
+def change(incident_id, index, apply):
     with lock:
         p = state["pipeline"]
         if incident_id not in p.incidents or not 0 <= index < len(p.incidents[incident_id]["actions"]):
             raise HTTPException(404, "no such action")
         try:
-            p.decide(incident_id, index, d.approve, d.analyst, d.reason)
+            apply(p)
         except (ValueError, PermissionError) as error:
             raise HTTPException(409, str(error)) from error
         return p.view(p.incidents[incident_id])
