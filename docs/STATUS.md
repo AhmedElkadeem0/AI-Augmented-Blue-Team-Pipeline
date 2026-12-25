@@ -11,7 +11,7 @@
 | M07-04 virtual patch re-test | Not started (needs Red findings) |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
 | M01-06 analyst workspace | API only, no screen yet |
-| E02-01 concept drift | Measured, **not solved** (see below) |
+| E02-01 concept drift | Partly solved: slow campaigns are now flagged for a person, down to a speed limit (see below) |
 
 ## Real data processed so far
 
@@ -23,10 +23,15 @@
 
 - **All results come from synthetic logs** made by `blue/simulate.py`. They show the pipeline works, not how it
   would perform on a real network. Real lab logs are needed before quoting these numbers as a finding.
-- **Blind spots.** Slow DNS tunnelling with dictionary words is missed completely, and most low-and-slow spraying
-  is missed. Both look normal inside a single five-minute window. Run `python3 -m blue.evaluate` for the figures.
-  No wrong containment results, but nobody is warned either. A longer window and a rare-domain check are the likely
-  fixes. Test any fix on a *new* variant.
+- **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
+  five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,
+  including held-out variants not used to choose the thresholds. The five-minute windows alone flagged 0/40. Median time to detect was
+  2.4 to 5.2 hours. The same author wrote the variants and the checks, so real slow attacks are still needed as proof.
+- **What the slow checks still miss.** Fewer than 20 DNS names in 6 hours, or fewer than 8 accounts in 24 hours (0/40 for both).
+  They also miss attacks spread over many source addresses or domains, and a tunnel domain queried by 3 or more clients.
+- **Known false alarm.** A legitimate site with hashed names that only one or two people visit looks the same as a tunnel (40/40 flagged).
+  Shared offices were flagged 1/40. These go to a person and never block automatically. An allowlist of reviewed domains is the likely fix.
+- `blue.evaluate` still shows `drift_tunnel` and most `drift_spray` as benign. It judges single windows, so the slow checks do not apply there.
 - The addresses in `data/assets.json` are invented lab values. Replace them with your own, and update `LAB` and
   `PROTECTED` in `blue/soar.py`.
 - Incidents live in memory and are lost on restart. The audit log and outbox stay on disk. The outbox is not resent automatically.

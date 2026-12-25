@@ -12,6 +12,10 @@ its actual cost has not been measured.
 **Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning and cron
 changes after failed logons. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
 
+**Slow campaigns.** Two checks count per source over hours: accounts that failed and never logged on (8 in 24 h), and
+rarely repeated names under a domain used by at most two clients (20 in 6 h). They are rules, not model features, because the
+model only sees five-minute windows. They ignore how random a name looks, since dictionary words defeat that. A hit is always *uncertain*.
+
 **Confidence is not explanation.** Confidence is the model's score. The explanation lists the rule, the SHAP
 contribution of each feature, and the raw log lines. If a rule matches but the model disagrees, the result is
 *uncertain*. An earlier version gave rule matches a fixed 0.99, which would have auto-blocked an administrator.

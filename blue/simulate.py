@@ -109,6 +109,53 @@ def dataset(seed, n, kinds=None):
         yield int(bad), kind, logs
 
 
+def campaign(r, t, ip, kind):
+    """Hours of activity from one source. `held_out_*` were written before the slow checks were first run and must
+    not be used to tune them. `floor_*` are slower than the checks can see, to show where they stop working."""
+    def every(low, high, hours):       # event times with a random gap, in minutes
+        x, out = t, []
+        while x < t + hours * 3600:
+            out.append(x); x += r.uniform(low, high) * 60
+        return out
+    words = "blue river stone cloud maple tiger lunar piano amber delta ocean vivid".split()
+    syllable = lambda: r.choice("bdfgklmnprstvz") + r.choice("aeiou")
+    if kind == "slow_tunnel":
+        return [dns(x, ip, f"{r.choice(words)}{r.choice(words)}{r.randint(1, 99)}.news.example") for x in every(3, 12, 8)]
+    if kind == "held_out_tunnel":      # pronounceable names, two levels deep, some repeated, normal browsing on top
+        out = [dns(x, ip, f"{syllable()}{syllable()}{syllable()}.{r.choice(['img', 'eu', 'api'])}.parcel-status.example") for x in every(6, 16, 10)]
+        return out + r.sample(out, len(out) // 10) + [dns(x, ip, f"www.site{r.randint(1, 9)}.example") for x in every(2, 20, 10)]
+    if kind == "floor_tunnel":
+        return [dns(x, ip, f"{r.choice(words)}{r.randint(1, 999)}.quiet.example") for x in every(20, 60, 24)]
+    if kind == "slow_spray":
+        return [logon(x, u, ip, False) for x, u in zip(every(10, 40, 12), r.sample(USERS, 40))]
+    if kind == "held_out_spray":       # SSH over two hosts, several passwords per account, one account cracked
+        users = r.sample(USERS, 12)
+        out = [ssh(x, users[i % 12], ip, False, r.choice(["recon-db", "support-assistant"])) for i, x in enumerate(every(20, 70, 30))]
+        return out + [ssh(t + 30 * 3600, users[0], ip, True, "recon-db")]
+    if kind == "floor_spray":
+        return [logon(x, u, ip, False) for x, u in zip(every(200, 300, 72), r.sample(USERS, 40))]
+    if kind == "day_nat":              # shared address: most people get in, about one in ten gives up
+        out = []
+        for u in r.sample(USERS, r.randint(15, 40)):
+            x = t + r.uniform(0, 9 * 3600)
+            out += [logon(x + i * 20, u, ip, False) for i in range(r.randint(0, 3))] + ([logon(x + 90, u, ip, True)] if r.random() < .9 else [])
+        return out
+    if kind == "day_stale":            # a service keeps using an old password for a few accounts
+        return [logon(x, u, ip, False) for u in r.sample(USERS, r.randint(1, 4)) for x in every(10, 20, 12)]
+    if kind == "day_web":
+        return [dns(x, ip, f"{r.choice(['www', 'mail', 'api', 'static', 'login'])}.site{r.randint(1, 9)}.example") for x in every(1, 10, 9)]
+    if kind == "day_reverse":          # mail server looking up every sender
+        return [dns(x, ip, f"{r.randint(1, 250)}.{r.randint(0, 250)}.0.203.in-addr.arpa") for x in every(1, 10, 9)]
+    if kind in ("day_cdn_shared", "day_cdn_alone"):      # hashed asset names; the second is a site only one person visits
+        near = [f"{ip.rsplit('.', 1)[0]}.{i}" for i in (251, 252, 253)] if kind == "day_cdn_shared" else []
+        return [dns(x, a, f"{junk(r, 16, '0123456789abcdef')}.cdn.example") for a in [ip, *near] for x in every(1, 15, 9)]
+    raise ValueError(kind)
+
+
+SLOW_ATTACKS = ("slow_tunnel", "held_out_tunnel", "floor_tunnel", "slow_spray", "held_out_spray", "floor_spray")
+SLOW_BENIGN = ("day_nat", "day_stale", "day_web", "day_reverse", "day_cdn_shared", "day_cdn_alone")
+
+
 def scenarios(t=START + 3000):
     """Three multi-stage attacks for the demo, mixed with benign noise."""
     r = random.Random(3)

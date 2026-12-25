@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import simulate
+from . import simulate, slow
 from .detect import Detector, extract, rules, windows_of
 from .normalize import ParseError, attribute_actors, iso, normalize
 from .soar import Action, Audit, Soar
@@ -76,9 +76,15 @@ class Pipeline:
         fresh = {id(e) for e in new}
         touched = {e.actor for e in self.events if id(e) in fresh}
         changed, groups = [], [w for (a, _), w in sorted(windows_of(self.events).items()) if a in touched]
-        judged = [(w, v) for w, v in zip(groups, self.detector.judge_many(groups)) if v.label != "benign"]
+        judged = list(zip(groups, self.detector.judge_many(groups)))
+        campaigns = slow.campaigns(self.events, touched)
         for actor in sorted(touched):
-            found = [(w, v) for w, v in judged if w[0].actor == actor]
+            mine = [(w, v) for w, v in judged if w[0].actor == actor]
+            found = [(w, v) for w, v in mine if v.label != "benign"]
+            for c in campaigns.get(actor, []):
+                score = max(v.confidence for w, v in mine if w[-1].ts >= c.evidence[0].ts and w[0].ts <= c.evidence[-1].ts)
+                found.append((c.evidence, slow.verdict(c, score)))
+            found.sort(key=lambda f: f[0][0].ts)
             changed += self.correlate(actor, found)
         if len(self.events) > MAX_EVENTS:        # bound memory without discarding a historical batch mid-analysis
             self.events = self.events[-MAX_EVENTS:]
@@ -88,12 +94,14 @@ class Pipeline:
         return result
 
     def correlate(self, actor, found):
-        chains = []
+        chains, end = [], 0       # a slow campaign can outlast the windows that start after it
         for window, verdict in found:
-            if chains and window[0].ts - chains[-1][-1][0][-1].ts <= GAP:
+            if chains and window[0].ts - end <= GAP:
                 chains[-1].append((window, verdict))
+                end = max(end, window[-1].ts)
             else:
                 chains.append([(window, verdict)])
+                end = window[-1].ts
         return [self.open(actor, chain) for chain in chains]
 
     def asset_of(self, events):
@@ -102,17 +110,20 @@ class Pipeline:
 
     def open(self, actor, chain):
         evidence = [e for _, v in chain for e in v.evidence]
-        first = min(e.ts for e in evidence)
-        same = next((i for i in self.incidents.values() if i["actor"] == actor and i["first"] - GAP <= first <= i["last"] + GAP), None)
+        first, last = min(e.ts for e in evidence), max(e.ts for e in evidence)
+        same = next((i for i in self.incidents.values() if i["actor"] == actor and first <= i["last"] + GAP and last >= i["first"] - GAP), None)
         worst = max((v for _, v in chain), key=lambda v: (v.label == "malicious", v.confidence))
         asset = self.asset_of(evidence)
         techniques = list(dict.fromkeys(t for _, v in chain for t in v.techniques))
         if len(chain) > 1:
             worst.explanation["reasoning"] += f" Part of {len(chain)} linked windows from the same source."
+        for _, v in chain:
+            if v is not worst and v.explanation["basis"] == "slow":
+                worst.explanation["reasoning"] += " " + v.explanation["reasoning"]
         runs = {e.correlation["exercise_run_id"] for e in evidence} - {None}
         incident = same or {"id": str(uuid.uuid4()), "actor": actor, "actions": [], "mttc": None, "opened": time.monotonic(),
-                            "detected": self.detected_at(*chain[0])}
-        incident.update(first=min(first, incident.get("first", first)), last=max(e.ts for e in evidence), label=worst.label,
+                            "detected": min(self.detected_at(*c) for c in chain)}
+        incident.update(first=min(first, incident.get("first", first)), last=last, label=worst.label,
                         confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
                         run=runs.pop() if len(runs) == 1 else None, explanation=worst.explanation,
                         brief=brief(techniques, worst.explanation, asset, actor))
@@ -129,6 +140,8 @@ class Pipeline:
     @staticmethod
     def detected_at(events, verdict):
         """Rules fire on the first event that completes them. The model scores the whole window."""
+        if verdict.explanation["basis"] == "slow":
+            return verdict.explanation["completed"]
         if verdict.explanation["basis"] == "rule+model":
             for i in range(1, len(events) + 1):
                 if rules(events[:i]):

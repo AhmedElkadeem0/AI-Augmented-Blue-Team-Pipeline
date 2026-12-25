@@ -17,6 +17,7 @@ logs -> normalize.py -> detect.py -> pipeline.py -> soar.py -> GRC record (or ou
 pip install -r requirements.txt
 python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
 python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants
+python3 -m blue.evaluate_slow   # attacks spread over hours
 ./check.sh                  # everything, in parallel
 
 cp .env.example .env        # fill in both tokens

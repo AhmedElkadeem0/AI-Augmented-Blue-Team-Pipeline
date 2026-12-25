@@ -8,6 +8,8 @@ go unit python3 -m unittest tests.test_normalize tests.test_soar
 go api python3 -m unittest tests.test_api
 go pipeline python3 -m unittest tests.test_pipeline
 go evaluate python3 -m blue.evaluate
+go evaluate_slow python3 -m blue.evaluate_slow
+go slow python3 -m unittest tests.test_slow
 go demo python3 -m blue.demo
 bad=0
 for p in $pids; do if wait "${p%%:*}"; then echo "PASS ${p#*:}"; else echo "FAIL ${p#*:} (out/logs/${p#*:}.log)"; bad=1; fi; done
