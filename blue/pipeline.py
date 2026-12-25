@@ -13,6 +13,7 @@ from . import simulate, slow
 from .detect import Detector, extract, rules, windows_of
 from .normalize import ParseError, attribute_actors, iso, normalize
 from .soar import Action, Audit, Soar
+from .store import Store
 from .triage import brief
 from datetime import datetime, timezone
 
@@ -62,7 +63,8 @@ def train():
 
 
 class Pipeline:
-    def __init__(self, detector, assets, out=ROOT / "out", trusted=None):
+    def __init__(self, detector, assets, out=ROOT / "out", trusted=None, persist=False):
+        """`persist` keeps state in out/state.db and continues from it. Leave it off for one-off replays."""
         self.trusted = load_trusted() if trusted is None else frozenset(trusted)
         self.detector, self.out = detector, Path(out)
         self.assets = {a["asset_id"]: a for a in assets}
@@ -72,6 +74,10 @@ class Pipeline:
         self.soar = Soar(self.audit)
         self.events, self.incidents, self.batches = [], {}, {}
         self.contract = validator("incident.schema.json")
+        self.store = Store(self.out / "state.db") if persist else None
+        if self.store:
+            self.events, self.incidents, self.batches = self.store.load()
+            self.soar.enforced = {(a.intent, a.target) for i in self.incidents.values() for a in i["actions"] if a.status == "simulated"}
 
     def ingest(self, logs, batch_id=None):
         """A repeated batch_id returns the first result and changes nothing."""
@@ -97,9 +103,12 @@ class Pipeline:
                 found.append((c.evidence, slow.verdict(c, score)))
             found.sort(key=lambda f: f[0][0].ts)
             changed += self.correlate(actor, found)
-        if len(self.events) > MAX_EVENTS:        # bound memory without discarding a historical batch mid-analysis
+        full = len(self.events) > MAX_EVENTS
+        if full:        # bound memory without discarding a historical batch mid-analysis
             self.events = self.events[-MAX_EVENTS:]
         result = {"accepted": len(new), "rejected": rejected, "incidents": changed}
+        if self.store:
+            self.store.save([self.incidents[i] for i in dict.fromkeys(changed)], new, (batch_id, result) if batch_id else None, MAX_EVENTS if full else None)
         if batch_id:
             self.batches[batch_id] = result
         return result
@@ -132,7 +141,7 @@ class Pipeline:
             if v is not worst and v.explanation["basis"] == "slow":
                 worst.explanation["reasoning"] += " " + v.explanation["reasoning"]
         runs = {e.correlation["exercise_run_id"] for e in evidence} - {None}
-        incident = same or {"id": str(uuid.uuid4()), "actor": actor, "actions": [], "mttc": None, "opened": time.monotonic(),
+        incident = same or {"id": str(uuid.uuid4()), "actor": actor, "actions": [], "mttc": None, "opened": time.time(),
                             "detected": min(self.detected_at(*c) for c in chain)}
         incident.update(first=min(first, incident.get("first", first)), last=last, label=worst.label,
                         confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
@@ -145,7 +154,8 @@ class Pipeline:
         for want in wanted:
             if want not in done:
                 incident["actions"].append(self.soar.submit(Action(*want), asset, worst.label, worst.confidence, worst.explanation, self.by_ip))
-        self.finish(incident)
+        self.settle(incident)
+        self.export(incident)
         return incident["id"]
 
     @staticmethod
@@ -162,15 +172,17 @@ class Pipeline:
     def decide(self, incident_id, index, approve, analyst, reason):
         incident = self.incidents[incident_id]
         self.soar.decide(incident["actions"][index], approve, analyst, reason)
-        self.finish(incident)
+        self.settle(incident)
+        if self.store:
+            self.store.save([incident])      # before the export, which can wait on the network
+        self.export(incident)
 
-    def finish(self, incident):
+    def settle(self, incident):
         states = [a.status for a in incident["actions"]]
         incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if states and set(states) == {"simulated"}
                                 else "rejected" if "rejected" in states else "open")
         if incident["residual"] == "contained" and incident["mttc"] is None:
-            incident["mttc"] = round(time.monotonic() - incident["opened"], 4)
-        self.export(incident)
+            incident["mttc"] = round(max(0.0, time.time() - incident["opened"]), 4)
 
     def record(self, i):
         simulated = any(a.status == "simulated" for a in i["actions"])

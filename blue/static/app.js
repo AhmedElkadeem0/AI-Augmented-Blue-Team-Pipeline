@@ -98,7 +98,7 @@ function draw() {
   const i = incidents.find(x => x.incident_id === selected), now = JSON.stringify(i || null) + selected;
   if (now !== shown || !$("detail").childElementCount) {
     shown = now;
-    $("detail").replaceChildren(...(i ? detail(i) : [h("section", { className: "soft" }, selected ? "This incident is no longer on the server. Incidents are lost when it restarts." : "Choose an incident to see why it was raised and what is proposed.")]));
+    $("detail").replaceChildren(...(i ? detail(i) : [h("section", { className: "soft" }, selected ? "This incident is not on the server. Its saved state may have been cleared." : "Choose an incident to see why it was raised and what is proposed.")]));
   }
   if (focus && document.activeElement?.id !== focus && $(focus)) {
     $(focus).focus({ preventScroll: true });

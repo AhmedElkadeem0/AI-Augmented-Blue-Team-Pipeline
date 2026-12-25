@@ -12,7 +12,7 @@ class Api(unittest.TestCase):
     def test_auth_validation_and_approval(self):
         analyst, ingest = {"Authorization": "Bearer a"}, {"Authorization": "Bearer i"}
         with patch.dict(os.environ, BLUE_ANALYST_TOKEN="a", BLUE_INGEST_TOKEN="i"), patch.object(api, "train", detector), \
-             patch.object(api, "Pipeline", lambda *_: pipeline()), TestClient(api.app) as c:
+             patch.object(api, "Pipeline", lambda *_, **__: pipeline()), TestClient(api.app) as c:
             self.assertTrue(c.get("/health").json()["audit_intact"])
             logs = [{"source": a, "raw": b} for a, b in s.scenarios()[0]["network"]]
             body = {"batch_id": "1", "logs": logs}

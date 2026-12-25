@@ -19,8 +19,10 @@ lock, state = Lock(), {}
 async def start(app):
     if not (os.getenv("BLUE_ANALYST_TOKEN") and os.getenv("BLUE_INGEST_TOKEN")):
         raise RuntimeError("Set BLUE_ANALYST_TOKEN and BLUE_INGEST_TOKEN")
-    state["pipeline"] = Pipeline(train(), load_assets())
+    state["pipeline"] = Pipeline(train(), load_assets(), persist=True)
     yield
+    if state["pipeline"].store:
+        state["pipeline"].store.close()
 
 
 app = FastAPI(title="Blue SOC (CNC 411)", lifespan=start)

@@ -36,6 +36,8 @@
 - `blue.evaluate` still shows `drift_tunnel` and most `drift_spray` as benign. It judges single windows, so the slow checks do not apply there.
 - The addresses in `data/assets.json` are invented lab values. Replace them with your own, and update `LAB` and
   `PROTECTED` in `blue/soar.py`.
-- Incidents live in memory and are lost on restart. The audit log and outbox stay on disk. The outbox is not resent automatically.
+- The service saves its state in `out/state.db` and continues from it after a restart or crash. The file holds raw logs, is not encrypted,
+  and has no backup. The outbox is not resent automatically.
+- If the service dies while handling a batch or decision, the audit log can hold an entry for work that was not saved. Send the batch or decide again.
 - The audit chain detects edits, but not someone deleting the newest entries or rewriting the whole file.
 - The analyst's name is typed in, not verified, because all analysts share one token.

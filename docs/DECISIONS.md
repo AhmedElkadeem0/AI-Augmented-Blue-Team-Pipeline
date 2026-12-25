@@ -40,6 +40,10 @@ Cisco ASA, Linux and Windows.
 
 **Event retention.** The service keeps the most recent 100,000 events to bound memory, trimmed after detection, not before. An earlier design kept only the last two hours relative to the newest event, which silently dropped almost everything when replaying a multi-week log file.
 
+**Restarts.** The API saves events, incidents and batch results in one SQLite file, one transaction per batch or decision. Events are saved
+too, because incidents are recalculated from them and slow campaigns span hours. A second service on the same file, a damaged file or
+one from another version stops startup instead of silently starting empty. The demo and `lab.collect` do not save state, so each replay starts clean.
+
 **Times.** MTTD runs from the first evidence to the event that completed detection, in log time. MTTC runs from
 incident creation to the last action, in real time, including any wait for approval. MTTR stays null because nothing measures
 recovery yet.

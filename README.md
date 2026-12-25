@@ -32,6 +32,11 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |
 
+## Saved state
+
+The API keeps incidents, decisions and events in `out/state.db`, so they survive a restart. To start empty, stop the service and move that
+file away. The audit log is separate and is kept.
+
 ## Trusted domains
 
 If the slow DNS check flags a site you have reviewed, add it to `data/trusted_domains.json` and restart:
