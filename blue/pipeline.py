@@ -150,6 +150,10 @@ class Pipeline:
         self.incidents[incident["id"]] = incident
         wanted = [("block_ip", actor)] if not actor.startswith("host:") else []
         wanted += [("disable_user", u) for u in sorted({e.user for e in evidence if e.source == "windows" and e.kind == "kerberos_tgs"})]
+        for name, host in self.compromised(actor, evidence):
+            if ("isolate_host", name) not in {(a.intent, a.target) for a in incident["actions"]}:
+                incident["actions"].append(self.soar.submit(Action("isolate_host", name, address=host and host["ip_or_url"]), host,
+                                                            worst.label, worst.confidence, worst.explanation, self.by_ip))
         done = {(a.intent, a.target) for a in incident["actions"]}
         for want in wanted:
             if want not in done:
@@ -157,6 +161,18 @@ class Pipeline:
         self.settle(incident)
         self.export(incident)
         return incident["id"]
+
+    def compromised(self, actor, evidence):
+        """Machines that may be under an attacker's control, as {name: asset or None}: a company asset that is the
+        source, a host acting without a known remote source, and a host whose cron was changed. Not every target."""
+        names = {e.host_id for e in evidence if e.kind == "cron_write"}
+        if actor.startswith("host:"):
+            names.add(actor.removeprefix("host:"))
+        found = {a["asset_id"]: a for a in [self.by_ip.get(actor)] if a}
+        for name in sorted(names):
+            asset = self.lookup.get(name.lower())
+            found[asset["asset_id"] if asset else name] = asset
+        return found.items()
 
     @staticmethod
     def detected_at(events, verdict):

@@ -7,7 +7,7 @@ const STATE = {
   pending_approval: ["Needs a decision", "warn"], contained: ["Contained (simulated)", "good"], rejected: ["Rejected", ""], open: ["Open", "bad"],
   simulated: ["Done (simulated)", "good"], refused: ["Refused by the safety gate", "bad"],
 };
-const INTENT = { block_ip: "Block address", disable_user: "Disable account" };
+const INTENT = { block_ip: "Block address", disable_user: "Disable account", isolate_host: "Isolate host" };
 const drafts = {};          // reasons being typed, so that a refresh never loses them
 let incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
 
@@ -114,7 +114,7 @@ function detail(i) {
   return [
     h("section", null, h("h2", null, title(i)), h("p", null, tag(label(i.label)), " · ", tag(state(i.residual_status))),
       h("dl", null, Object.entries(facts).map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, String(v)))))),
-    h("section", null, h("h3", null, "Proposed actions"), i.actions.length ? i.actions.map((a, n) => action(i, a, n)) : h("p", null, "None. The source is a host, not an address that can be blocked.")),
+    h("section", null, h("h3", null, "Proposed actions"), i.actions.length ? i.actions.map((a, n) => action(i, a, n)) : h("p", null, "None.")),
     h("section", null, h("h3", null, "Why it was raised"), h("p", null, x.reasoning),
       x.features.length ? h("div", { className: "scroll" }, h("table", null,
         h("thead", null, h("tr", null, h("th", null, "Measured"), h("th", null, "Value"), h("th", null, "Effect on the model score"))),
@@ -132,7 +132,7 @@ function detail(i) {
 
 function action(i, a, n) {
   const key = `${i.incident_id}-${n}`, box = h("div", { className: "action" },
-    h("p", null, h("strong", null, `${INTENT[a.intent] || a.intent} ${a.target}`), " · ", tag(state(a.status))), h("p", null, a.gate_reason),
+    h("p", null, h("strong", null, `${INTENT[a.intent] || a.intent} ${a.target}${a.address ? ` (${a.address})` : ""}`), " · ", tag(state(a.status))), h("p", null, a.gate_reason),
     a.approved_by ? h("p", null, `Approved by ${a.approved_by}.`) : null,
     a.vendor_calls.length ? [h("p", { className: "soft" }, "Commands it would send:"), h("pre", null, a.vendor_calls.join("\n"))] : null);
   if (a.status !== "pending_approval") return box;

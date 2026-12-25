@@ -23,13 +23,36 @@ class EndToEnd(unittest.TestCase):
         p, got = self.replay()
         for ip, asset, techniques, status in (("10.20.1.66", "merchant-portal", {"T1557.002", "T1071.004"}, "pending_approval"),
                                               ("10.20.2.77", "dc01", {"T1110.003", "T1558.003"}, "pending_approval"),
-                                              ("10.20.3.88", "support-assistant", {"T1053.003", "T1110.001"}, "contained")):
+                                              ("10.20.3.88", "support-assistant", {"T1053.003", "T1110.001"}, "pending_approval")):
             r = p.record(got[ip])
             self.assertEqual((r["target_asset"], r["residual_status"], r["exercise_run_id"]), (asset, status, RUN))
             self.assertLessEqual(techniques, set(r["mitre_technique_ids"]))
             self.assertTrue(r["explanation"]["features"] and r["explanation"]["evidence"] and r["explanation"]["reasoning"])
             self.assertIsNone(r["mttr_sec"])
-            self.assertEqual(r["mttc_sec"] is None, status != "contained")
+            self.assertIsNone(r["mttc_sec"])
+        # The attacker's address is blocked at once, but the machine with the cron backdoor waits for a person.
+        self.assertEqual([(a.intent, a.target, a.status) for a in got["10.20.3.88"]["actions"]],
+                         [("isolate_host", "support-assistant", "pending_approval"), ("block_ip", "10.20.3.88", "simulated")])
+        self.assertEqual(p.soar.enforced, {("block_ip", "10.20.3.88")})
+        self.assertFalse([a for ip in ("10.20.1.66", "10.20.2.77") for a in got[ip]["actions"] if a.intent == "isolate_host"])      # targets, not compromised
+        p.decide(got["10.20.3.88"]["id"], 0, True, "ana", "backdoor confirmed")
+        self.assertEqual(p.record(got["10.20.3.88"])["residual_status"], "contained")
+
+    def test_isolation_is_proposed_for_the_right_machine(self):
+        attack = lambda ip: [s.dns(s.START + i * 3, ip, f"{'abcdefgh234567' * 3}{i}.t.evil.example") for i in range(60)]
+        for logs, want in ((attack("10.10.0.30"), [("isolate_host", "recon-db", "pending_approval"), ("block_ip", "10.10.0.30", "pending_approval")]),
+                           (attack("10.10.0.5"), [("isolate_host", "dc01", "refused"), ("block_ip", "10.10.0.5", "refused")]),
+                           (attack("10.20.0.9"), [("block_ip", "10.20.0.9", "pending_approval")])):
+            p = pipeline()
+            p.ingest(logs)
+            i, = p.incidents.values()
+            self.assertEqual([(a.intent, a.target, a.status) for a in i["actions"]], want)
+        host = [s.ssh(s.START + i, "user05", "10.20.3.88", False, "rogue") for i in range(9)] +                [s.ssh(s.START + 20, "user05", "10.20.3.88", True, "rogue"), s.cron(s.START + 30, "user05", "rogue")]
+        p = pipeline()
+        p.ingest(host)
+        i, = p.incidents.values()
+        a = i["actions"][0]
+        self.assertEqual((a.intent, a.target, a.status, a.gate_reason), ("isolate_host", "rogue", "refused", "the host is not in the asset inventory"))
 
     def test_approval_completes_the_incident(self):
         p, got = self.replay()
@@ -49,7 +72,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(len(p.events), count)
         p.ingest([s.ssh(s.START + 3200, "user05", "10.20.3.88", False, "support-assistant")], "y")
         self.assertEqual(len(p.incidents), 1)
-        self.assertEqual(len(next(iter(p.incidents.values()))["actions"]), 1)
+        self.assertEqual(len(next(iter(p.incidents.values()))["actions"]), 2)
 
     def test_benign_windows_never_cause_automatic_containment(self):
         p = pipeline()

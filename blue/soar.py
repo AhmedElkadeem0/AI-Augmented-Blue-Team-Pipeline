@@ -22,15 +22,25 @@ USER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")      # nothing a shell or PowerS
 
 @dataclass
 class Action:
-    intent: str                    # block_ip | disable_user
+    intent: str                    # block_ip | disable_user | isolate_host
     target: str
     status: str = "proposed"       # simulated | pending_approval | refused | rejected
     gate_reason: str = ""
     approved_by: str | None = None
     vendor_calls: list = field(default_factory=list)
+    address: str | None = None     # isolate_host only: the inventory address of the target
+
+
+def siem_for(address):
+    """An isolated host may still reach the SIEM, so that its logs keep arriving."""
+    siems = [ip for ip, role in PROTECTED.items() if "SIEM" in role]
+    near = [ip for ip in siems for net in LAB if ipaddress.ip_address(ip) in net and ipaddress.ip_address(address) in net]
+    return ipaddress.ip_address((near or siems)[0])
 
 
 def fortigate(a):
+    if a.intent == "isolate_host":
+        return [f'POST /api/v2/monitor/user/banned/add_users {{"ip_addresses":["{a.address}"],"expiry":0}}']
     if a.intent == "block_ip":
         name = f"blue-{a.target}"
         return [f'POST /api/v2/cmdb/firewall/address {{"name":"{name}","subnet":"{a.target}/32"}}',
@@ -38,16 +48,28 @@ def fortigate(a):
 
 
 def cisco_asa(a):
+    if a.intent == "isolate_host":
+        return [f"shun {a.address}"]
     if a.intent == "block_ip":
         return [f"shun {a.target}"]
 
 
 def linux(a):
+    if a.intent == "isolate_host":
+        siem = siem_for(a.address)
+        return [f"on {a.address}: {c}" for c in (
+            f"iptables -I INPUT 1 -s {siem} -j ACCEPT", "iptables -I INPUT 2 ! -i lo -j DROP",
+            f"iptables -I OUTPUT 1 -d {siem} -j ACCEPT", "iptables -I OUTPUT 2 ! -o lo -j DROP")]
     if a.intent == "block_ip":
         return [f"iptables -I INPUT -s {a.target} -j DROP"]
 
 
 def windows(a):
+    if a.intent == "isolate_host":      # a block rule beats every allow rule, so the SIEM is left out of its range
+        siem = siem_for(a.address)
+        others = f"0.0.0.0-{siem - 1},{siem + 1}-255.255.255.255"
+        return [f"on {a.address}: New-NetFirewallRule -DisplayName blue-isolate-{way} -Direction {way} -RemoteAddress {others} -Action Block"
+                for way in ("Inbound", "Outbound")]
     if a.intent == "block_ip":
         return [f"New-NetFirewallRule -DisplayName blue-{a.target} -Direction Inbound -RemoteAddress {a.target} -Action Block"]
     if a.intent == "disable_user":
@@ -97,13 +119,16 @@ class Soar:
             if not USER.fullmatch(a.target):
                 return "account name has unsafe characters"
             return "protected account" if a.target in PROTECTED_USERS else None
+        address = a.address if a.intent == "isolate_host" else a.target
+        if address is None:
+            return "the host is not in the asset inventory"
         try:
-            ip = ipaddress.ip_address(a.target)
+            ip = ipaddress.ip_address(address)
         except ValueError:
             return "not an IP address"
         if not any(ip in net for net in LAB):
             return "outside the lab networks"
-        return f"protected infrastructure: {PROTECTED[a.target]}" if a.target in PROTECTED else None
+        return f"protected infrastructure: {PROTECTED[address]}" if address in PROTECTED else None
 
     def submit(self, a, asset, label, confidence, explanation, assets_by_ip):
         refused = self.refuse_reason(a)
@@ -114,6 +139,7 @@ class Soar:
             (asset is None, "the affected asset is unknown"),
             (asset is not None and asset["criticality_tier"] <= 2, f"{asset and asset['asset_id']} is a Tier {asset and asset['criticality_tier']} asset"),
             (a.intent == "disable_user", "disabling an account is high impact"),
+            (a.intent == "isolate_host", "isolating a host can cause an outage"),
             (a.target in assets_by_ip, "the source address belongs to a company asset")) if bad]
         if refused:
             a.status, a.gate_reason = "refused", refused

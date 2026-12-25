@@ -27,7 +27,7 @@ contribution of each feature, and the raw log lines. If a rule matches but the m
 **No cheating (DEP-02).** Exercise tags are removed before parsing and stored apart. `extract()` reads only named
 fields. A test proves that adding tags changes neither the features nor the rules.
 
-**Vendor-neutral response.** Detection asks for `block_ip` or `disable_user`. Drivers translate this for FortiGate,
+**Vendor-neutral response.** Detection asks for `block_ip`, `disable_user` or `isolate_host`. Drivers translate this for FortiGate,
 Cisco ASA, Linux and Windows.
 
 **Who decides.**
@@ -35,8 +35,13 @@ Cisco ASA, Linux and Windows.
 | Situation | Result |
 |---|---|
 | Tier 3/4 asset, malicious, score of at least 0.9, evidence attached | Automatic block |
-| Tier 1/2 asset, unknown asset, uncertain result, disabling an account, source is a company asset | Person decides, with the explanation shown |
+| Tier 1/2 asset, unknown asset, uncertain result, disabling an account, isolating a host, source is a company asset | Person decides, with the explanation shown |
 | Domain controller, gateway, DNS, SIEM, GRC server, address outside the lab, unsafe name | Refused, even for a person |
+
+**When to isolate.** Isolation is proposed only for a machine that may be under an attacker's control: a company asset that is the source of the
+attack, a host acting with no known remote source, or a host whose cron was changed. Being attacked is not enough. It always needs a person,
+whatever the tier or score. The host can still reach the SIEM. An incident with a backdoored host stays open until someone decides, even if the
+attacker's address was blocked automatically.
 
 **Event retention.** The service keeps the most recent 100,000 events to bound memory, trimmed after detection, not before. An earlier design kept only the last two hours relative to the newest event, which silently dropped almost everything when replaying a multi-week log file.
 

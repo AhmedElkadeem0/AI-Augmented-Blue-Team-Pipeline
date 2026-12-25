@@ -39,6 +39,34 @@ class Gate(unittest.TestCase):
             self.assertEqual(self.submit(user, "disable_user").status, "refused")
         self.assertFalse(self.soar.enforced)
 
+    def isolate(self, address, name="support-assistant", tier=3):
+        return self.soar.submit(Action("isolate_host", name, address=address), self.assets[tier], "malicious", 1.0, WHY, self.ips)
+
+    def test_isolation_always_waits_for_a_person(self):
+        for tier, address in ((3, "10.10.0.40"), (2, "10.10.0.30"), (1, "10.10.0.10")):
+            a = self.isolate(address, tier=tier)
+            self.assertEqual((a.status, a.vendor_calls), ("pending_approval", []))
+            self.assertIn("outage", a.gate_reason)
+        self.assertFalse(self.soar.enforced)
+        self.soar.decide(a, True, "ana", "confirmed")
+        self.assertEqual((a.status, a.approved_by), ("simulated", "ana"))
+
+    def test_isolation_has_hard_limits_too(self):
+        for address in ("10.10.0.5", "10.10.0.1", "10.10.0.50", "192.168.56.1", "8.8.8.8", "https://portal.example", "1.1.1.1; reboot", None):
+            a = self.isolate(address)
+            self.assertEqual(a.status, "refused", address)
+            with self.assertRaises(PermissionError):
+                self.soar.execute(a)
+
+    def test_isolated_host_can_still_reach_its_own_siem(self):
+        for address, siem, before, after in (("10.10.0.40", "10.10.0.50", "10.10.0.49", "10.10.0.51"), ("192.168.56.20", "192.168.56.1", "192.168.56.0", "192.168.56.2")):
+            a = self.isolate(address)
+            self.soar.decide(a, True, "ana", "confirmed")
+            calls = "\n".join(a.vendor_calls)
+            self.assertIn(f"INPUT 1 -s {siem} -j ACCEPT", calls)
+            self.assertIn(f"-RemoteAddress 0.0.0.0-{before},{after}-255.255.255.255 -Action Block", calls)
+            self.assertEqual({c.split(":")[0] for c in a.vendor_calls}, {"fortigate", "cisco_asa", "linux", "windows"})
+
     def test_decision_needs_reason_and_happens_once(self):
         a = self.submit(tier=1)
         with self.assertRaises(ValueError):
