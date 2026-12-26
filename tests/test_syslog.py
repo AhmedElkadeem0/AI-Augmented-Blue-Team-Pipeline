@@ -57,6 +57,16 @@ class Unwrap(unittest.TestCase):
         for bad in (b"99999999 x", b"12x", b"70000 " + b"x" * 70000, b"50 short", b"<1>" + b"x" * 70000):
             self.assertEqual(split(bad), [])
 
+    def test_windows_event_over_many_lines(self):
+        split = lambda data, source="windows": list(syslog.frames(BytesIO(data), source))
+        one, task = b"<14>dc01 <Event xmlns='x'><EventID>1</EventID></Event>\n", b"<Event>\n<EventData>\n\n12 lines\n</EventData></Event>\n"
+        self.assertEqual(split(one + task + b"\n" + one), [one, task, one])
+        self.assertEqual(split(b"<Event>\nnever ends\n" + one), [b"<Event>\nnever ends\n", one])
+        self.assertEqual(split(b'{"EventID": 1}\n' + b"%d " % len(task) + task + one), [b'{"EventID": 1}\n', task, one])
+        for bad in (b"<Event>\ncut off\n", b"<Event>\ncut o", b"<Event>\n" + b"x\n" * 70000):
+            self.assertEqual(split(bad), [])
+        self.assertEqual(split(b"<Event>\n</Event>\n", "linux"), [b"<Event>\n", b"</Event>\n"])      # only Windows logs span lines
+
     def test_settings(self):
         with patch.dict(os.environ, BLUE_SYSLOG_DEVICES="10.10.0.1=fortigate, 10.10.0.2=cisco"):
             self.assertEqual(syslog.registered(), {"10.10.0.1": "fortigate", "10.10.0.2": "cisco"})
@@ -89,6 +99,20 @@ class Network(unittest.TestCase):
         until(lambda: sum(d["used"] for d in r.status()["devices"]) == len(logs))
         i, = p.incidents.values()
         self.assertEqual((i["label"], i["actor"], set(i["techniques"])), ("malicious", "10.20.1.66", {"T1557.002", "T1071.004"}))
+
+    def test_new_scheduled_task_arrives_whole(self):
+        got = []
+        r = self.receiver(lambda logs: got.extend(logs) or {"rejected": []}, {"127.0.0.1": "windows"})
+        event = ("<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-Security-Auditing'/><EventID>4698</EventID>"
+                 "<TimeCreated SystemTime='2026-12-01T00:00:10.1234567Z'/><Computer>dc01.lab</Computer></System><EventData><Data Name='SubjectUserName'>u</Data>"
+                 "<Data Name='TaskName'>\\Updater</Data><Data Name='TaskContent'>&lt;Task&gt;\r\n  &lt;Command&gt;C:\\Users\\Public\\a.exe&lt;/Command&gt;\r\n&lt;/Task&gt;</Data></EventData></Event>")
+        self.send(r, "127.0.0.1", ["<14>" + event] * 2, tcp=True)
+        until(lambda: r.status()["devices"][0]["received"] >= 2 and len(got) >= 2)
+        self.assertEqual(len(got), 2)
+        for source, raw in got:
+            e = normalize(source, raw)
+            self.assertEqual((e.kind, e.host_id, e.mitre_hint), ("task_create", "dc01", "T1053.005"))
+            self.assertIn("Public", e.attrs["value"])
 
     def test_strangers_are_ignored(self):
         got = []

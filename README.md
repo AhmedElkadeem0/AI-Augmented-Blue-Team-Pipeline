@@ -20,6 +20,7 @@ pip install -r requirements.txt
 python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
 python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants; run both after changing detection, the screen shows the results
 python3 -m blue.evaluate_slow   # attacks spread over hours
+python3 -m blue.evaluate_recorded   # Windows attacks recorded by others (data/recorded)
 python3 -m lab.score_auth       # diagnostic on a separate labelled logon dataset, if present
 python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve for the screen
 ./check.sh                  # everything, in parallel
@@ -61,7 +62,7 @@ lab/forward_logs.sh                      # makes the lab VM send its logs; --rem
 
 - **All devices:** set the clock to UTC. Prefer TCP: it loses nothing and its sender address is hard to fake.
 - **FortiGate:** the default syslog format. **Cisco:** time stamps with a year (`service timestamps log datetime msec show-timezone year`; ASA: `logging timestamp`), and a host name (`logging origin-id hostname`; ASA: `logging device-id hostname`).
-- **Linux:** rsyslog with `RSYSLOG_ForwardFormat`. **Windows:** a forwarder that sends the event XML, one event per message.
+- **Linux:** rsyslog with `RSYSLOG_ForwardFormat`. **Windows:** a forwarder that sends the event XML. Over TCP an event may cover several lines, as new scheduled tasks do; over UDP send one event per message.
 
 ## Virtual patches
 

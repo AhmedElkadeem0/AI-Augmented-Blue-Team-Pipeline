@@ -9,6 +9,8 @@ go api python3 -m unittest tests.test_api
 go pipeline python3 -m unittest tests.test_pipeline
 go evaluate python3 -m blue.evaluate
 go evaluate_slow python3 -m blue.evaluate_slow
+go evaluate_recorded python3 -m blue.evaluate_recorded
+go recorded python3 -m unittest tests.test_recorded
 go slow python3 -m unittest tests.test_slow
 go store python3 -m unittest tests.test_store
 go patch python3 -m unittest tests.test_patch
@@ -23,5 +25,5 @@ go syslog python3 -m unittest tests.test_syslog
 go demo python3 -m blue.demo
 bad=0
 for p in $pids; do if wait "${p%%:*}"; then echo "PASS ${p#*:}"; else echo "FAIL ${p#*:} (out/logs/${p#*:}.log)"; bad=1; fi; done
-git diff --quiet -- data/evaluation.json data/evaluation_slow.json 2>/dev/null || echo "NOTE: the measured figures in data/ changed. Review and commit them; the screen shows them."
+git diff --quiet -- data/evaluation.json data/evaluation_slow.json data/evaluation_recorded.json 2>/dev/null || echo "NOTE: the measured figures in data/ changed. Review and commit them; the screen shows them."
 exit $bad

@@ -1,0 +1,1279 @@
+{
+ "code": "ed8dfdea21e8a5fb",
+ "data": "https://github.com/splunk/attack_data at 5950536c6392deaf5332da997ce41c48f4ac4e05",
+ "outcomes": {
+  "named": "flagged, right technique",
+  "flagged": "flagged, another technique or none",
+  "missed": "events read, nothing flagged",
+  "unread": "no event of a kind Blue reads"
+ },
+ "recordings": 125,
+ "totals": {
+  "named": 27,
+  "flagged": 2,
+  "missed": 38,
+  "unread": 58
+ },
+ "malicious": 9,
+ "by_technique": {
+  "T1003.001": {
+   "named": 2,
+   "flagged": 0,
+   "missed": 1,
+   "unread": 1
+  },
+  "T1047": {
+   "named": 0,
+   "flagged": 0,
+   "missed": 3,
+   "unread": 3
+  },
+  "T1053.005": {
+   "named": 1,
+   "flagged": 1,
+   "missed": 8,
+   "unread": 4
+  },
+  "T1059.001": {
+   "named": 8,
+   "flagged": 0,
+   "missed": 7,
+   "unread": 34
+  },
+  "T1105": {
+   "named": 0,
+   "flagged": 1,
+   "missed": 5,
+   "unread": 2
+  },
+  "T1110.003": {
+   "named": 8,
+   "flagged": 0,
+   "missed": 1,
+   "unread": 1
+  },
+  "T1136.001": {
+   "named": 1,
+   "flagged": 0,
+   "missed": 1,
+   "unread": 5
+  },
+  "T1490": {
+   "named": 3,
+   "flagged": 0,
+   "missed": 0,
+   "unread": 3
+  },
+  "T1543.003": {
+   "named": 0,
+   "flagged": 0,
+   "missed": 7,
+   "unread": 1
+  },
+  "T1546.003": {
+   "named": 2,
+   "flagged": 0,
+   "missed": 1,
+   "unread": 1
+  },
+  "T1547.001": {
+   "named": 1,
+   "flagged": 0,
+   "missed": 2,
+   "unread": 1
+  },
+  "T1558.003": {
+   "named": 1,
+   "flagged": 0,
+   "missed": 2,
+   "unread": 2
+  }
+ },
+ "rows": [
+  {
+   "technique": "T1003.001",
+   "recording": "atomic_red_team/createdump_windows-sysmon.log",
+   "events": 5,
+   "events_read": 5,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1003.001"
+   ]
+  },
+  {
+   "technique": "T1003.001",
+   "recording": "atomic_red_team/procdump_windows-security.log",
+   "events": 10,
+   "events_read": 10,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1003.001"
+   ]
+  },
+  {
+   "technique": "T1003.001",
+   "recording": "atomic_red_team/windows-sysmon_creddump.log",
+   "events": 32,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1003.001",
+   "recording": "snapattack/snapattack.log",
+   "events": 24,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "atomic_red_team/4104-cimmethod-windows-powershell.log",
+   "events": 57,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "atomic_red_team/invokewmiexec_windows-powershell.log",
+   "events": 76,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "lateral_movement/wmi_remote_process_powershell.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "snapattack/snapattack.log",
+   "events": 2,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "susp_winrar/blank123.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1047",
+   "recording": "wmic_classes/wmic_cmd.log",
+   "events": 8,
+   "events_read": 8,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "atomic_red_team/4104_scheduledtaskcreation.log",
+   "events": 4,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "atomic_red_team/4698_shell_windows-security.log",
+   "events": 3,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "atomic_red_team/4698_windows-security.log",
+   "events": 14,
+   "events_read": 14,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1053.005"
+   ]
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "atomic_red_team/pwsh_scheduledtask.log",
+   "events": 48,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "lateral_movement/windows-security-task.log",
+   "events": 2,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "scheduled_task_on_console/scheduled_task_on_console.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "schtask_system/windows-sysmon.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "schtasks/windows-sysmon.log",
+   "events": 410,
+   "events_read": 26,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1047"
+   ]
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "svchost_lolbas_execution_process_spawn/windows-xml.log",
+   "events": 588,
+   "events_read": 583,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "taskschedule/sd_delete_windows-sysmon.log",
+   "events": 284,
+   "events_read": 197,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "windows_taskschedule/windows-taskschedule_xml.log",
+   "events": 17,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "winevent_scheduled_task_created_to_spawn_shell/windows-xml.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "winevent_scheduled_task_with_suspect_name/windows-xml.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1053.005",
+   "recording": "winevent_windows_task_scheduler_event_action_started/windows-xml.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "asyncrat_crypto_pwh_namespace/windows-powershell-xml.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/4104-psremoting-windows-powershell.log",
+   "events": 8,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/captcha_windows-sysmon.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/enableat_windows-sysmon.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/get_ciminstance_windows-powershell.log",
+   "events": 6,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/irm_powershell.log",
+   "events": 4,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/start_stop_service_windows-powershell.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/win32_scheduledjob_windows-powershell.log",
+   "events": 15,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "atomic_red_team/windows-security-2.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "encoded_powershell/explorer_spawns_windows-sysmon.log",
+   "events": 4,
+   "events_read": 4,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "encoded_powershell/padded_windows-sysmon.log",
+   "events": 3,
+   "events_read": 3,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "encoded_powershell/windows-security.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "encoded_powershell/windows-sysmon.log",
+   "events": 1185,
+   "events_read": 115,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "exchange/windows-powershell.log",
+   "events": 12,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "import_applocker_policy/windows-powershell-xml2.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "isinrole_method/isinrole.log/isinrole.log",
+   "events": 6,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "malicious_cmd_line_samples/windows-sysmon.log",
+   "events": 10,
+   "events_read": 10,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "msix_powershell/windows-sysmon.log",
+   "events": 3,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_browser_cache_access/windows-powershell.log",
+   "events": 6,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_github/powershell_githu_download.log",
+   "events": 4,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_remotesigned/remotesigned_security.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_remotesigned/remotesigned_sysmon.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_remotesigned/windows-powershell-remote-xml.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/credaccess-powershell.log",
+   "events": 8,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/domaingroup.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/domainpolicy.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/domaintrust.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/empire.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/enumeration.log",
+   "events": 3,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/frombase64string.log",
+   "events": 3,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/getdc.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/getdomainuser.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/getlocalgroup.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/nettcpconnection.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/pswa_powershell.log",
+   "events": 3,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/reconusingwmi.log",
+   "events": 3,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/reflection.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/sbl_xml.log",
+   "events": 65,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/single_event_delete_shadowcopy.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/streamreader.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/win32process.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "powershell_script_block_logging/windows-powershell-xml.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "snapattack/snapattack.log",
+   "events": 26,
+   "events_read": 3,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "soaphound/sysmon_soaphound.log",
+   "events": 77,
+   "events_read": 39,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "threat_allow_switch/threat_allow_salat.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "trickbot_cmd_powershell/windows-sysmon.log",
+   "events": 16,
+   "events_read": 16,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "unmanaged_powershell_execution/windows-sysmon.log",
+   "events": 58,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "vip_env_var_execution/env_vip_pwh_intl.log",
+   "events": 23,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1059.001",
+   "recording": "vip_injection_pwh/pwh_net_inline.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "atomic_red_team/T1105_explorer-windows-security.log",
+   "events": 8,
+   "events_read": 8,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "atomic_red_team/windows-sysmon_curl.log",
+   "events": 182,
+   "events_read": 5,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "atomic_red_team/windows-sysmon_curl_upload.log",
+   "events": 338,
+   "events_read": 11,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "atomic_red_team/winrar.log",
+   "events": 41,
+   "events_read": 41,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "dll_loaded_in_temp/module_loaded_in_temp.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "download_to_pipe_exec/download_to_pipe_exec.log",
+   "events": 18,
+   "events_read": 18,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
+  },
+  {
+   "technique": "T1105",
+   "recording": "ironlanguage_download/ironlanguage_download.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1105",
+   "recording": "tinyurl_dns_query/tinyurl.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "generic_password_spray/password_spray_attack.log",
+   "events": 40,
+   "events_read": 40,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.001",
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "ntlm_bruteforce/ntlm_bruteforce.log",
+   "events": 487,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_disabled_users_kerberos_xml/windows-security.log",
+   "events": 137,
+   "events_read": 87,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_explicit_credential_spray_xml/windows-security.log",
+   "events": 152,
+   "events_read": 38,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_invalid_users_kerberos_xml/windows-security.log",
+   "events": 137,
+   "events_read": 87,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_invalid_users_ntlm_xml/windows-security.log",
+   "events": 137,
+   "events_read": 87,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_multiple_users_from_process_xml/windows-security.log",
+   "events": 218,
+   "events_read": 183,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_remote_spray_xml/windows-security.log",
+   "events": 232,
+   "events_read": 107,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_valid_users_kerberos_xml/windows-security.log",
+   "events": 145,
+   "events_read": 92,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1110.003",
+   "recording": "purplesharp_valid_users_ntlm_xml/windows-security.log",
+   "events": 136,
+   "events_read": 86,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1110.003"
+   ]
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/4720.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/windows-powershell-esxadmins.log",
+   "events": 3,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/windows-security-esxadmins.log",
+   "events": 10,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/windows-sysmon-esxadmins.log",
+   "events": 4,
+   "events_read": 4,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/windows-xml.log",
+   "events": 5,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "atomic_red_team/xml-windows-security.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1136.001",
+   "recording": "net_create_user/net_user_security.log",
+   "events": 5,
+   "events_read": 5,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1136.001"
+   ]
+  },
+  {
+   "technique": "T1490",
+   "recording": "atomic_red_team/4688_xml_windows_security_delete_shadow.log",
+   "events": 4,
+   "events_read": 4,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1490"
+   ]
+  },
+  {
+   "technique": "T1490",
+   "recording": "atomic_red_team/shadow-powershell.log",
+   "events": 4,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1490",
+   "recording": "atomic_red_team/windows-sysmon.log",
+   "events": 285,
+   "events_read": 25,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1490"
+   ]
+  },
+  {
+   "technique": "T1490",
+   "recording": "known_services_killed_by_ransomware/windows-xml.log",
+   "events": 2818,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1490",
+   "recording": "shadowcopy_del/wmicshadowcopydelete_sysmon.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1490"
+   ]
+  },
+  {
+   "technique": "T1490",
+   "recording": "snapattack/snapattack.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "atomic_red_team/4688-remcom-windows-security.log",
+   "events": 43,
+   "events_read": 43,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "atomic_red_team/4688-remote-service-create-windows-security.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "atomic_red_team/remcom_windows-system.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "atomic_red_team/remote_service_create_windows-sysmon.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "lotus_blossom_chrysalis/windows-system.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "services_lolbas_execution/4688_xml_windows_security.log",
+   "events": 2,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "snapattack/snapattack.log",
+   "events": 7,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1543.003",
+   "recording": "windows_krbrelayup_service_creation/windows-xml.log",
+   "events": 3,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1546.003",
+   "recording": "atomic_red_team/mofcomp.log",
+   "events": 604,
+   "events_read": 38,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1546.003",
+   "recording": "atomic_red_team_wmi_subscription/sysmon.log",
+   "events": 9,
+   "events_read": 9,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1546.003"
+   ]
+  },
+  {
+   "technique": "T1546.003",
+   "recording": "atomic_red_team_wmi_subscription/wmi.log",
+   "events": 10,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1546.003",
+   "recording": "wmi_event_subscription/windows-sysmon.log",
+   "events": 18,
+   "events_read": 18,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1546.003"
+   ]
+  },
+  {
+   "technique": "T1547.001",
+   "recording": "atomic_red_team/bootexecute-windows-sysmon.log",
+   "events": 20,
+   "events_read": 20,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1547.001",
+   "recording": "atomic_red_team/t1547001-runonce.log",
+   "events": 22,
+   "events_read": 18,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1059.001",
+    "T1547.001"
+   ]
+  },
+  {
+   "technique": "T1547.001",
+   "recording": "snapattack/snapattack.log",
+   "events": 1,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1547.001",
+   "recording": "windows_self_persistence/windows_self_persistence.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1558.003",
+   "recording": "atomic_red_team/windows-sysmon_setspn.log",
+   "events": 954,
+   "events_read": 26,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1558.003",
+   "recording": "kerberoasting_spn_request_with_rc4_encryption/windows-xml.log",
+   "events": 1,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
+   "named": []
+  },
+  {
+   "technique": "T1558.003",
+   "recording": "powerview-2/windows-powershell.log",
+   "events": 2,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1558.003",
+   "recording": "powerview/windows-powershell-xml.log",
+   "events": 5,
+   "events_read": 0,
+   "outcome": "unread",
+   "label": null,
+   "named": []
+  },
+  {
+   "technique": "T1558.003",
+   "recording": "unusual_number_of_kerberos_service_tickets_requested/windows-xml.log",
+   "events": 159,
+   "events_read": 159,
+   "outcome": "named",
+   "label": "malicious",
+   "named": [
+    "T1558.003"
+   ]
+  }
+ ]
+}

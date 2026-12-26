@@ -18,6 +18,7 @@ from .normalize import PARSERS
 
 LONGEST, BATCH, WAITING, CONNECTIONS = 16384, 2000, 20000, 64
 PRI = re.compile(r"^<\d{1,3}>")
+EVENT = re.compile(rb"<Event[\s>]")       # the start of a Windows event, not of <EventID> or <EventData>
 RFC5424 = re.compile(r"^1 (\S+) (\S+) (\S+) (\S+) \S+ (?:-|\[.*?\]) ?(.*)$", re.S)
 CLOCK = r"[*.]?(?P<at>\w{3} +\d+ \d{4} [\d:]{8})(?:\.\d+)?(?: (?P<zone>[A-Z]\w*))?"
 IOS = re.compile(rf"^(?:\d+: )?(?:(?P<host>[\w.-]+): )?(?:\d+: )?{CLOCK}: (?P<rest>%.*)$", re.S)
@@ -80,7 +81,7 @@ class Receiver:
 
         class Tcp(StreamRequestHandler):
             def handle(self):
-                for line in frames(self.rfile):
+                for line in frames(self.rfile, receiver.devices.get(self.client_address[0])):
                     if receiver.stopping.is_set() or not receiver.take(self.client_address[0], line, wait=True):
                         return
 
@@ -182,8 +183,9 @@ class Receiver:
         self.threads[-1].join(30)
 
 
-def frames(stream):
-    """Split a TCP stream into messages (RFC 6587): `<length> <message>` as FortiGate sends, or one message per line as rsyslog does."""
+def frames(stream, source=None):
+    """Split a TCP stream into messages (RFC 6587): `<length> <message>` as FortiGate sends, or one message per line as rsyslog does.
+    A Windows event may cover many lines, because a new scheduled task or service carries text with line breaks. It ends at </Event>."""
     while first := stream.read(1):
         if first.isdigit() and first != b"0":
             digits = first
@@ -200,6 +202,17 @@ def frames(stream):
             yield data
         elif first not in b"\r\n\0":
             line = first + stream.readline(4 * LONGEST)
+            unfinished = source == "windows" and EVENT.search(line) and b"</Event>" not in line
+            while unfinished and line.endswith(b"\n"):
+                more = stream.readline(4 * LONGEST)
+                if EVENT.search(more):       # the event before it never ended; do not lose this one too
+                    yield line
+                    line = more
+                else:
+                    line += more
+                if not more or len(line) > 4 * LONGEST:
+                    return
+                unfinished = b"</Event>" not in more
             if not line.endswith(b"\n"):
                 return           # cut off or endless
             yield line
