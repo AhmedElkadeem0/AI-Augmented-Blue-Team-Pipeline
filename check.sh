@@ -15,6 +15,7 @@ go patch python3 -m unittest tests.test_patch
 go hosts python3 -m unittest tests.test_hosts
 go narrate python3 -m unittest tests.test_narrate
 go responder python3 -m unittest tests.test_responder
+go timeline python3 -m unittest tests.test_timeline
 go syslog python3 -m unittest tests.test_syslog
 go demo python3 -m blue.demo
 bad=0

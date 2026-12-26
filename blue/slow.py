@@ -129,4 +129,5 @@ def verdict(c, score):
         "reasoning": f"{c.check} {c.technique}: {c.reason}, over {hours:.1f} hours. No short window shows this, so a person must decide.",
         "features": c.features, "model_score": round(score, 3), "novel": False, "basis": "slow", "completed": c.completed,
         "evidence": [{"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind, "raw_log": e.raw_log[:500]} for e in c.evidence[:8]],
-        "evidence_total": len(c.evidence)}, c.evidence, [f"{fact}, over {hours:.1f} hours"])
+        "evidence_total": len(c.evidence)}, c.evidence, [f"{fact}, over {hours:.1f} hours"],
+        [(c.technique, f"{c.reason}, over {hours:.1f} hours", c.evidence, True)])

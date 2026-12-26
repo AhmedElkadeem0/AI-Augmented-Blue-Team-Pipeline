@@ -83,13 +83,19 @@ so only a person may act on it again.
 too, because incidents are recalculated from them and slow campaigns span hours. A second service on the same file, a damaged file or
 one from another version stops startup instead of silently starting empty. The demo and `lab.collect` do not save state, so each replay starts clean.
 
-**Times.** MTTD runs from the first evidence to the event that completed detection, in log time. MTTC runs from
+**Times.** MTTD runs from the first evidence to the event that completed detection, in log time. The first evidence can be a stage
+that only the model found: until 2026-12-26 those were left out, which made some times too short (28 s instead of 60 s in the Linux demo). MTTC runs from
 incident creation to the last action, in real time, including any wait for approval. MTTR runs from incident creation until
 recovery is proven by re-test or confirmed by an analyst, and is null until then. New evidence afterwards clears it.
 
 **Analyst screen.** Three static files served by the API, with no framework or build step. Attackers write the log text, so it is only ever
 inserted as text, control and direction-changing characters are shown as codes, and the content security policy allows no inline script or
 outside server. The page itself needs no token because it holds no data. The token stays in the browser tab until it is closed.
+
+- *Reasons before buttons.* What happened comes first, then why Blue flagged it, then the decision. On a wide screen the decision sits beside the reasons; on a narrow one it comes after them. The most dangerous open incident is listed first and opened by itself.
+- *Attack timeline.* One entry per stage, with its own log lines. A stage shows only what that technique left behind; the logon between two stages is marked "Not suspicious alone". The evidence sent to GRC is also taken from every stage in turn. It used to be the first eight matching lines, so a later stage could be missing.
+- *Commands before approval.* They come from the same code that runs them, and a test checks that both are equal.
+- *Colours.* Red raised the score and blue lowered it. The pair passes a colour-blindness check in light and dark, and every bar also says so in words.
 
 **LLM (OQ-01).** Optional, local through Ollama, and only when an analyst asks. The next-step advice comes from our own ATT&CK notes, never from the model.
 

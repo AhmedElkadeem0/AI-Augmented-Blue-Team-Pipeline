@@ -137,7 +137,7 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 <table><tr><th style="width:12%">Scenario</th><th>Chain and result</th><th style="width:10%">MTTD</th><th style="width:36%">Response</th></tr>
 <tr><td>Network</td><td>ARP poisoning (T1557.002), then DNS tunnelling (T1071.004). <i>Malicious.</i></td><td>8 s</td><td>Block waits for a person: Tier 2 target</td></tr>
 <tr><td>Windows / AD</td><td>Spraying (T1110.003), then Kerberoasting (T1558.003). <i>Malicious.</i></td><td>35 s</td><td>Block and account disable wait: Tier 1 target</td></tr>
-<tr><td>Linux</td><td>Guessing (T1110.001), root shell through sudo (T1548.003), then cron persistence (T1053.003). <i>Malicious.</i></td><td>28 s</td><td>Source blocked automatically (simulated); isolation waits</td></tr>
+<tr><td>Linux</td><td>Guessing (T1110.001), root shell through sudo (T1548.003), then cron persistence (T1053.003). <i>Malicious.</i></td><td>60 s</td><td>Source blocked automatically (simulated); isolation waits</td></tr>
 <tr><td>Linux, live VM</td><td>Real SSH guessing, logon and cron file from a separate lab address. <i>Malicious.</i></td><td>3 s</td><td>Real block and isolation after approval</td></tr>
 <tr><td>Linux, live VM</td><td>Real guessing, logon, root shell through <code>sudo find</code>, setuid file and sudo rule file (T1548.001, T1548.003). <i>Malicious,</i> score 0.98, or 0.89 when hidden behind ordinary sudo work. That work alone raised nothing.</td><td>–</td><td>Block and isolation proposed; not carried out in this test</td></tr></table>
 <p class="soft">The first three use synthetic logs, so their detection times are in log time.</p>

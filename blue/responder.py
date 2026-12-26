@@ -58,9 +58,13 @@ class Device:
         mine = [v for (kind, value), v in found.items() if kind == a.intent and (kind == "isolate_host" or value == a.target)]
         return (min(left for left, _ in mine), sum(n for _, n in mine)) if mine else None
 
+    @staticmethod
+    def command(a, minutes):
+        return f"block {a.target} {minutes}" if a.intent == "block_ip" else f"isolate {minutes}"
+
     def apply(self, a, minutes):
         """Return (command, seconds left). If the result is unclear, take the action back before reporting the failure."""
-        command = f"block {a.target} {minutes}" if a.intent == "block_ip" else f"isolate {minutes}"
+        command = self.command(a, minutes)
         try:
             state = self.state(a, self.run(command))
             if state is None:

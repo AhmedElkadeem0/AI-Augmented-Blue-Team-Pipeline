@@ -14,6 +14,7 @@ import numpy as np
 import shap
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
+from . import timeline
 from .normalize import PERSISTENCE, PRIVILEGE
 
 WINDOW, STEP = 300, 60
@@ -173,6 +174,7 @@ class Verdict:
     explanation: dict
     evidence: list
     facts: list = field(default_factory=list)      # plain sentences for the AI summary, free of text an attacker can choose
+    stages: list = field(default_factory=list)     # see timeline.py
 
 
 class Detector:
@@ -228,6 +230,7 @@ class Detector:
             suggested = ["T1110.001" if t == "T1110.003" else t for t in suggested]
         techniques = list(dict.fromkeys([h[0] for h in hits if h[0]] + (suggested if hits else suggested[:1])))
         evidence = list({id(e): e for h in hits for e in h[2]}.values()) or events
+        stages = timeline.stages(events, hits, techniques)
         reasons = [f"Rule {h[0] or '(no ATT&CK tag)'}: {h[1]}." for h in hits]
         reasons.append("Model: " + "; ".join(
             f"{t['value']:g} {t['meaning']} {'raised' if t['shap'] > 0 else 'lowered'} the score" for t in top) + ".")
@@ -241,6 +244,5 @@ class Detector:
                        {"reasoning": " ".join(reasons), "features": top, "model_score": round(score, 3),
                         "thresholds": {"uncertain": self.low, "malicious": self.high}, "novel": novel,
                         "basis": "rule+model" if hits else "model",
-                        "evidence": [{"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind,
-                                      "raw_log": e.raw_log[:500]} for e in evidence[:8]],
-                        "evidence_total": len(evidence)}, evidence, facts)
+                        "evidence": [timeline.show(e) for e in timeline.spread([s[2] for s in stages])],
+                        "evidence_total": len(evidence)}, evidence, facts, stages)

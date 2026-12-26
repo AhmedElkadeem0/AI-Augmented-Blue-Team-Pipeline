@@ -10,7 +10,7 @@
 | M07-02 human approval, M07-03 self-DoS guard | Done |
 | M07-04 virtual patch re-test | Done in the lab, with mock findings: replay, patch, re-test, MTTR. Not tried with Red's real output. JSON only, no SARIF yet |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
-| M01-06 analyst workspace | Done: list, explanation, evidence, approve, reject and undo. Tested in Chromium. Decision history is only in the audit log |
+| M01-06 analyst workspace | Done: list with search, attack timeline, score and reasons, commands shown before approval, approve, reject and undo. Tested in Chromium, light, dark and phone width. Decision history is only in the audit log |
 | E02-01 concept drift | Partly solved: slow campaigns are now flagged for a person, down to a speed limit (see below) |
 
 ## Real data processed so far

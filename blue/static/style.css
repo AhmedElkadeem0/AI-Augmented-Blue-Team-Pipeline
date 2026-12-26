@@ -3,6 +3,7 @@
   --bg: light-dark(#f4f6f8, #12171d); --panel: light-dark(#fff, #1a2129); --line: light-dark(#d5dce3, #313c47);
   --text: light-dark(#18212a, #e4eaf0); --soft: light-dark(#53616e, #9fadba); --accent: light-dark(#1259a8, #7db4f0);
   --on-accent: light-dark(#fff, #0d1a28); --bad: light-dark(#a8201a, #ff9c94); --warn: light-dark(#7d5200, #efbd63); --good: light-dark(#1c6b3c, #7dd39f);
+  --bad-bg: light-dark(#fbe9e7, #42211f); --warn-bg: light-dark(#fbf0d9, #3b2e14); --good-bg: light-dark(#e2f3e8, #1b3626); --up: light-dark(#d03b3b, #e66767); --down: light-dark(#2a78d6, #3987e5);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -27,22 +28,54 @@ label { display: block; font-weight: 600; margin-top: 12px; }
 #signin { max-width: 400px; margin: 10vh auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 #signin button { margin-top: 18px; }
 
-main { display: grid; grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
+main { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
 nav { position: sticky; top: 0; max-height: 100vh; overflow: auto; padding: 16px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .filters button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+nav label { margin-top: 12px; font-size: 13px; }
+#search { margin-bottom: 12px; }
 #list { list-style: none; padding: 0; display: grid; gap: 8px; }
 #list button { width: 100%; text-align: left; padding: 10px 12px; }
 #list button[aria-current=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #list strong, #list button > span { display: block; overflow-wrap: anywhere; }
+#list button > .badges { display: flex; margin-bottom: 4px; font-size: 13px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.badge { display: inline-block; padding: 1px 9px; border-radius: 10px; background: var(--bg); font-size: 13px; font-weight: 600; }
+.badge.bad { background: var(--bad-bg); } .badge.warn { background: var(--warn-bg); } .badge.good { background: var(--good-bg); }
 
-article { padding: 16px 24px 60px 8px; display: grid; gap: 16px; max-width: 1000px; min-width: 0; }
+article { padding: 16px 24px 60px 8px; display: grid; gap: 16px; max-width: 1280px; min-width: 0; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
 section p, h2 { overflow-wrap: anywhere; }
-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 14px 0 0; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, auto)); gap: 12px; margin: 14px 0 0; }
 dt { color: var(--soft); font-size: 13px; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 section li + li { margin-top: 4px; } section ul { padding-left: 20px; }
 .action + .action { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.head .badges { margin-top: 8px; }
+
+.case { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); grid-template-areas: "why act" "more act"; grid-template-rows: auto 1fr; }
+.why { grid-area: why; } .more { grid-area: more; } .case > aside { grid-area: act; }
+.why, .more, .case > aside { display: grid; gap: 16px; min-width: 0; }
+.wanted { border-color: var(--accent); }
+
+.timeline { list-style: none; padding: 0; }
+.timeline li { position: relative; margin: 0; padding: 0 0 16px 24px; border-left: 2px solid var(--line); margin-left: 6px; }
+.timeline li::before { content: ""; position: absolute; left: -8px; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--bad); border: 2px solid var(--panel); }
+.timeline li.plain::before { background: var(--soft); }
+.timeline li.mark::before { background: var(--accent); border-radius: 3px; }
+.timeline li:last-child { border-color: transparent; }
+.timeline details { margin-top: 4px; font-size: 13px; }
+.code { padding: 0 6px; border-radius: 4px; background: var(--bg); color: var(--soft); font: 13px ui-monospace, monospace; }
+
+.meter { margin: 4px 0 8px; }
+.zones { position: relative; display: flex; gap: 2px; margin-top: 8px; font-size: 13px; }
+.zones span { padding: 2px 8px; background: var(--bg); color: var(--soft); white-space: nowrap; }
+.zones .uncertain { background: var(--warn-bg); color: var(--warn); } .zones .malicious { background: var(--bad-bg); color: var(--bad); }
+.zones b { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--panel); }
+.effect { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.track { position: relative; width: 140px; height: 12px; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.track i { position: absolute; top: 0; bottom: 0; } .up i { left: 50%; background: var(--up); border-radius: 0 4px 4px 0; } .down i { right: 50%; background: var(--down); border-radius: 4px 0 0 4px; }
+.n { text-align: right; padding-right: 20px; }
+.commands { display: block; margin: 4px 0 0; } .commands dd { font-weight: 400; } .commands pre { margin-bottom: 8px; }
 details { margin-top: 10px; } summary { cursor: pointer; color: var(--accent); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .scroll { overflow-x: auto; margin-top: 12px; }
@@ -51,6 +84,9 @@ th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var
 th { color: var(--soft); font-size: 13px; font-weight: 600; }
 pre { margin: 4px 0 12px; padding: 8px 10px; background: var(--bg); border-radius: 6px; font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+@media (max-width: 1180px) {      /* the reasons still come before the buttons */
+  .case { grid-template-columns: minmax(0, 1fr); grid-template-areas: "why" "act" "more"; }
+}
 @media (max-width: 800px) {
   main { grid-template-columns: minmax(0, 1fr); }
   nav { position: static; max-height: 40vh; }

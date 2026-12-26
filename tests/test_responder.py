@@ -65,8 +65,10 @@ class Real(unittest.TestCase):
 
     def test_approve_confirm_undo(self):
         self.assertEqual([(a.status, a.device) for a in self.i["actions"]], [("pending_approval", "recon-db")] * 2)
-        self.assertEqual(self.vm.calls, [])
+        shown = self.p.view(self.i)["actions"][self.index("block_ip")]["preview"]
+        self.assertEqual(self.vm.calls, [])      # looking at the commands sends nothing
         a = self.approve("block_ip", 15)
+        self.assertEqual([c.replace("{minutes}", "15") for c in shown], a.vendor_calls)
         self.assertEqual((a.status, a.vendor_calls), ("enforced", [f"recon-db: blue-contain block {BAD} 15"]))
         self.assertAlmostEqual(a.expires_at, time.time() + 900, delta=5)
         self.assertEqual(self.p.record(self.i)["execution_mode"], "enforced")

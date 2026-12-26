@@ -8,7 +8,7 @@ import ipaddress
 import json
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -207,6 +207,12 @@ class Soar:
         self.enforced.add((a.intent, a.target))
         self.released.discard((a.intent, a.target))
         a.status = "simulated"
+
+    def preview(self, a, system=None):
+        """What approval would run. "{minutes}" stands for the time the analyst chooses."""
+        if a.device:
+            return [f"{a.device}: blue-contain {self.devices[a.device].command(a, '{minutes}')}"] if a.device in self.devices else []
+        return calls_for(replace(a, os=a.os or system))
 
     def decide(self, a, approve, analyst, reason, minutes=MINUTES):
         if a.status != "pending_approval":

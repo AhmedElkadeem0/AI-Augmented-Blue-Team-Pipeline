@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import lateral, narrate, patch, responder, simulate, slow
+from . import lateral, narrate, patch, responder, simulate, slow, timeline
 from .detect import Detector, by_shell, extract, gives_root, outbound, rules, windows_of
 from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
 from .soar import IN_FORCE, MINUTES, SYSTEMS, Action, Audit, Soar
@@ -138,6 +138,9 @@ class Pipeline:
         seen = self.systems.get(asset["asset_id"], ()) if asset else ()
         return asset and asset.get("os") or (next(iter(seen)) if len(seen) == 1 else None)
 
+    def system_for(self, a, incident):
+        return self.system_of(self.assets.get(a.target) if a.intent == "isolate_host" else incident["asset"])
+
     def correlate(self, actor, found):
         chains, end = [], 0       # a slow campaign can outlast the windows that start after it
         for window, verdict in found:
@@ -155,7 +158,8 @@ class Pipeline:
 
     def open(self, actor, chain):
         evidence = [e for _, v in chain for e in v.evidence]
-        first, last = min(e.ts for e in evidence), max(e.ts for e in evidence)
+        # Stages found by the model count too, or the time to detect would look shorter than it was.
+        first, last = min(e.ts for _, v in chain for e in v.evidence + [e for s in v.stages for e in s[2]]), max(e.ts for e in evidence)
         same = next((i for i in self.incidents.values() if i["actor"] == actor and first <= i["last"] + GAP and last >= i["first"] - GAP), None)
         worst = max((v for _, v in chain), key=lambda v: (v.label == "malicious", v.confidence))
         asset = self.asset_of(evidence)
@@ -170,7 +174,7 @@ class Pipeline:
                             "detected": min(self.detected_at(*c) for c in chain)}
         incident.update(first=min(first, incident.get("first", first)), last=last, label=worst.label,
                         confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
-                        facts=list(dict.fromkeys(f for _, v in chain for f in v.facts)),
+                        timeline=timeline.build(chain), facts=list(dict.fromkeys(f for _, v in chain for f in v.facts)),
                         run=runs.pop() if len(runs) == 1 else None, explanation=worst.explanation,
                         brief=brief(techniques, worst.explanation, asset, actor))
         if incident.get("recovery") and last > incident["recovery"]["last_event"]:
@@ -228,7 +232,7 @@ class Pipeline:
     def decide(self, incident_id, index, approve, analyst, reason, minutes=MINUTES):
         incident = self.incidents[incident_id]
         a = incident["actions"][index]
-        a.os = a.os or self.system_of(self.assets.get(a.target) if a.intent == "isolate_host" else incident["asset"])      # may be known by now
+        a.os = a.os or self.system_for(a, incident)      # may be known by now
         self.soar.decide(a, approve, analyst, reason, minutes)
         self.settle(incident)
         if self.store:
@@ -439,5 +443,7 @@ class Pipeline:
         return ai if ai and ai["facts"] == narrate.digest(narrate.facts(i)) else None
 
     def view(self, i):
-        return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]],
+        return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "timeline": i.get("timeline", []),
+                                 "asset": i["asset"] and {k: i["asset"][k] for k in ("criticality_tier", "mtd_minutes")}, "automatic_from": self.soar.auto_confidence,
+                                 "actions": [asdict(a) | {"preview": self.soar.preview(a, self.system_for(a, i)) if a.status == "pending_approval" else []} for a in i["actions"]],
                                  "recovery": i.get("recovery"), "ai_available": bool(self.ai), "ai_outside": self.ai and self.ai.outside, "ai_summary": self.ai_summary(i), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}
