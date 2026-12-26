@@ -42,6 +42,7 @@ class Action:
     confirmed_at: float | None = None      # when the machine last showed that the action is in force
     packets: int = 0               # packets the machine has stopped because of it
     device_problem: str = ""
+    os: str | None = None          # of the machine whose own firewall is changed; None if unknown
 
 
 def siem_for(address):
@@ -94,6 +95,14 @@ def windows(a, undo=False):
 
 
 DRIVERS = {"fortigate": fortigate, "cisco_asa": cisco_asa, "linux": linux, "windows": windows}
+SYSTEMS = {"linux", "windows"}
+
+
+def calls_for(a, undo=False):
+    """Network devices always, and the host commands for the machine's system. If that is unknown, both kinds.
+    Accounts live in Active Directory, whatever system was attacked."""
+    fits = lambda name: name not in SYSTEMS or a.os in (None, name) or a.intent == "disable_user"
+    return [f"{name}: {call}" for name, driver in DRIVERS.items() if fits(name) for call in driver(a, undo) or []]
 
 
 class Audit:
@@ -194,7 +203,7 @@ class Soar:
             self.enforced.add((a.intent, a.target))
             self.released.discard((a.intent, a.target))
             return
-        a.vendor_calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(a) or []]
+        a.vendor_calls = calls_for(a)
         self.enforced.add((a.intent, a.target))
         self.released.discard((a.intent, a.target))
         a.status = "simulated"
@@ -229,7 +238,7 @@ class Soar:
                 raise ValueError(f"no connection to {first.device} is configured")
             calls = [f"{first.device}: blue-contain {self.devices[first.device].undo(first)}"]
         else:
-            calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(first, undo=True) or []]
+            calls = list(dict.fromkeys(call for a in actions for call in calls_for(a, undo=True)))      # incidents may have changed different systems
         for a in actions:
             a.status, a.released_by, a.release_reason, a.release_calls = "released", analyst, reason, list(calls)
         self.enforced.discard((first.intent, first.target))

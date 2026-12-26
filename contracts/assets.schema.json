@@ -44,6 +44,13 @@
         "type": "integer",
         "minimum": 0
       },
+      "os": {
+        "description": "Optional, not part of the handout's API-01. Without it Blue goes by the logs the machine sends.",
+        "enum": [
+          "linux",
+          "windows"
+        ]
+      },
       "applicable_standards": {
         "type": "array",
         "items": {

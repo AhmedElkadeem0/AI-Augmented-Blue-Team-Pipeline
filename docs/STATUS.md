@@ -106,8 +106,8 @@
 - **What it cannot stop.** The rules live on the attacked machine, so an attacker who is already root there can remove them. Blue notices within about 15 seconds and asks again, but
   a firewall in front of the machine would be stronger. An attacker on the same network who fakes Blue's address passes the rules. Blocks cover IPv4 addresses; isolation covers IPv6 too.
 - **A restart of the VM lifts every block.** Blue notices and asks a person again. It does not put the block back by itself.
-- **Isolation.** The generated host commands cover IPv4 only. The FortiGate and ASA calls stop only traffic that crosses the firewall. The inventory
-  has no operating system, so both Linux and Windows commands are listed.
+- **Isolation.** The generated host commands cover IPv4 only. The FortiGate and ASA calls stop only traffic that crosses the firewall. The machine's
+  operating system comes from the optional `os` field of the inventory, or else from the logs it sends. If neither is known, both Linux and Windows commands are listed.
 - **Virtual patches** cover five weaknesses (SQL injection, XSS, path traversal, SSRF, command injection), only when the attack is in the query or
   body. Access-control flaws such as IDOR are marked as needing a code fix. A patch hides a weakness, it does not remove it, and a determined
   attacker may find a form the rules miss. Re-tests run Red's exploit for real, so they can change data in the lab application.

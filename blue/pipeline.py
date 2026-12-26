@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from . import lateral, narrate, patch, responder, simulate, slow
 from .detect import Detector, by_shell, extract, gives_root, outbound, rules, windows_of
 from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
-from .soar import IN_FORCE, MINUTES, Action, Audit, Soar
+from .soar import IN_FORCE, MINUTES, SYSTEMS, Action, Audit, Soar
 from .store import Store
 from .triage import brief
 from datetime import datetime, timezone
@@ -73,6 +73,7 @@ class Pipeline:
         self.audit = Audit(self.out / "audit.jsonl")
         self.soar = Soar(self.audit, devices=responder.devices())
         self.events, self.incidents, self.batches = [], {}, {}
+        self.systems = {}      # asset_id: the operating systems whose logs it has sent
         self.contract = validator("incident.schema.json")
         self.findings, self.finding_contract = {}, validator("findings.schema.json")
         self.ai = narrate.configured()
@@ -84,6 +85,7 @@ class Pipeline:
             self.soar.enforced = {what for status, what in past if status in IN_FORCE}
             self.soar.released = {what for status, what in past if status == "released"} - self.soar.enforced
 
+            self.learn_systems(self.events)
         if self.waf:
             self.deploy_patches()       # the saved findings decide what is in force, not whatever file was left behind
 
@@ -97,6 +99,7 @@ class Pipeline:
                 new.append(normalize(source, raw))
             except ParseError as error:
                 rejected.append({"index": i, "error": str(error)})
+        self.learn_systems(new)
         self.events = attribute_actors(self.events + new)
         fresh = {id(e) for e in new}
         touched = {e.actor for e in self.events if id(e) in fresh}
@@ -124,6 +127,16 @@ class Pipeline:
         if batch_id:
             self.batches[batch_id] = result
         return result
+
+    def learn_systems(self, events):
+        for source, host in {(e.source, e.host_id) for e in events if e.source in SYSTEMS and e.host_id}:
+            if asset := self.lookup.get(host.lower()):
+                self.systems.setdefault(asset["asset_id"], set()).add(source)
+
+    def system_of(self, asset):
+        """The inventory decides. Without it, the kind of logs the machine itself sends, unless they disagree."""
+        seen = self.systems.get(asset["asset_id"], ()) if asset else ()
+        return asset and asset.get("os") or (next(iter(seen)) if len(seen) == 1 else None)
 
     def correlate(self, actor, found):
         chains, end = [], 0       # a slow campaign can outlast the windows that start after it
@@ -170,11 +183,11 @@ class Pipeline:
         done = {(a.intent, a.target) for a in incident["actions"] if a.status != "released" or last <= a.released_at_event}
         for name, host in self.compromised(actor, evidence):
             if ("isolate_host", name) not in done:
-                incident["actions"].append(self.soar.submit(Action("isolate_host", name, address=host and host["ip_or_url"]), host,
+                incident["actions"].append(self.soar.submit(Action("isolate_host", name, address=host and host["ip_or_url"], os=self.system_of(host)), host,
                                                             worst.label, worst.confidence, worst.explanation, self.by_ip))
         for want in wanted:
             if want not in done:
-                incident["actions"].append(self.soar.submit(Action(*want), asset, worst.label, worst.confidence, worst.explanation, self.by_ip))
+                incident["actions"].append(self.soar.submit(Action(*want, os=self.system_of(asset)), asset, worst.label, worst.confidence, worst.explanation, self.by_ip))
         self.settle(incident)
         self.export(incident)
         return incident["id"]
@@ -214,7 +227,9 @@ class Pipeline:
 
     def decide(self, incident_id, index, approve, analyst, reason, minutes=MINUTES):
         incident = self.incidents[incident_id]
-        self.soar.decide(incident["actions"][index], approve, analyst, reason, minutes)
+        a = incident["actions"][index]
+        a.os = a.os or self.system_of(self.assets.get(a.target) if a.intent == "isolate_host" else incident["asset"])      # may be known by now
+        self.soar.decide(a, approve, analyst, reason, minutes)
         self.settle(incident)
         if self.store:
             self.store.save([incident])      # before the export, which can wait on the network
@@ -267,7 +282,7 @@ class Pipeline:
                 self.audit.write("device_ended", incident_id=i["id"], intent=a.intent, target=a.target, device=a.device, reason=a.release_reason, packets=a.packets)
                 if not i.get("recovery"):
                     host = self.assets.get(a.target) if a.intent == "isolate_host" else i["asset"]
-                    i["actions"].append(self.soar.submit(Action(a.intent, a.target, address=a.address), host, i["label"], i["confidence"], i["explanation"], self.by_ip))
+                    i["actions"].append(self.soar.submit(Action(a.intent, a.target, address=a.address, os=self.system_of(host)), host, i["label"], i["confidence"], i["explanation"], self.by_ip))
                 changed[i["id"]] = i
         for i in changed.values():
             self.settle(i)

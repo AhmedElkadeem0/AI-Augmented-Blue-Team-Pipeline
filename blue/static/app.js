@@ -204,7 +204,7 @@ function action(i, a, n) {
     a.status === "enforced" && a.device_problem ? h("p", { className: "warn" }, `Cannot check it now: ${a.device_problem}.`) : null,
     a.status === "expired" ? h("p", null, `${a.release_reason} Packets stopped: ${a.packets}.`) : null,
     a.approved_by ? h("p", null, `Approved by ${a.approved_by}.`) : null,
-    commands(a.device ? "Command sent:" : "Commands it would send:", a.vendor_calls),
+    commands(a.device ? "Command sent:" : a.os || a.intent === "disable_user" ? "Commands it would send:" : "Commands it would send (operating system unknown, so Linux and Windows are both listed):", a.vendor_calls),
     a.released_by ? h("p", null, `Released by ${a.released_by}: ${a.release_reason}`) : null,
     commands(a.device ? "Undo command sent:" : "Commands to undo it:", a.release_calls),
     a.status === "pending_approval" ? form(key, [["Approve", `${path}decision`, { approve: true }], ["Reject", `${path}decision`, { approve: false }]], a.device) : null,

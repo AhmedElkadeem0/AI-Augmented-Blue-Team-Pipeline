@@ -67,6 +67,26 @@ class Gate(unittest.TestCase):
             self.assertIn(f"-RemoteAddress 0.0.0.0-{before},{after}-255.255.255.255 -Action Block", calls)
             self.assertEqual({c.split(":")[0] for c in a.vendor_calls}, {"fortigate", "cisco_asa", "linux", "windows"})
 
+    def test_host_commands_fit_the_operating_system(self):
+        used = lambda calls: {c.split(":")[0] for c in calls}
+        for system, other in (("linux", "windows"), ("windows", "linux")):
+            for intent, target, address in (("isolate_host", "support-assistant", "10.10.0.40"), ("block_ip", "10.20.0.9", None)):
+                a = self.soar.submit(Action(intent, target, address=address, os=system), self.assets[1], "malicious", 1.0, WHY, self.ips)
+                self.soar.decide(a, True, "ana", "confirmed")
+                self.assertEqual(used(a.vendor_calls), {"fortigate", "cisco_asa", system})
+                self.soar.release([a], "ana", "clean")
+                self.assertEqual(used(a.release_calls), {"fortigate", "cisco_asa", system})
+        a = self.soar.submit(Action("disable_user", "user01", os="linux"), self.assets[1], "malicious", 1.0, WHY, self.ips)
+        self.soar.decide(a, True, "ana", "confirmed")
+        self.assertEqual(used(a.vendor_calls), {"windows"})      # the account is in Active Directory
+
+    def test_undo_covers_every_system_that_was_changed(self):
+        both = [self.soar.submit(Action("block_ip", "10.20.0.9", os=system), self.assets[3], "malicious", 1.0, WHY, self.ips) for system in ("linux", "windows")]
+        self.soar.release(both, "ana", "clean")
+        calls = both[0].release_calls
+        self.assertEqual({c.split(":")[0] for c in calls}, {"fortigate", "cisco_asa", "linux", "windows"})
+        self.assertEqual(len(calls), len(set(calls)))
+
     def test_release_reverses_every_command(self):
         for intent, target, address in (("block_ip", "10.20.0.9", None), ("disable_user", "user01", None), ("isolate_host", "support-assistant", "10.10.0.40")):
             a = self.soar.submit(Action(intent, target, address=address), self.assets[1], "malicious", 1.0, WHY, self.ips)

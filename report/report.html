@@ -83,7 +83,7 @@ who mistype passwords, offices behind one address, legacy servers that use RC4.<
 <p><b>Avoiding self-inflicted outages.</b> The <i>malicious</i> threshold allows at most 0.5% false alarms on validation data. An automatic block needs a score of 0.9, attached evidence and a low-tier target.</p>
 
 <h3>C. Response</h3>
-<p><b>Vendor-neutral.</b> Detection asks for <code>block_ip</code>, <code>isolate_host</code> or <code>disable_user</code>. Drivers turn that into FortiGate REST calls, an ASA <code>shun</code>, Linux firewall rules, or PowerShell for Windows Firewall and Active Directory. Each action has a matching undo.
+<p><b>Vendor-neutral.</b> Detection asks for <code>block_ip</code>, <code>isolate_host</code> or <code>disable_user</code>. Drivers turn that into FortiGate REST calls, an ASA <code>shun</code>, Linux firewall rules, or PowerShell for Windows Firewall and Active Directory. Each action has a matching undo. Host commands match the machine's operating system, taken from the inventory or from the logs it sends.
 On Windows a block rule beats every allow rule, so isolation leaves the SIEM's address out of the blocked range; on Linux the order of rules does the same job.</p>
 <table><tr><th style="width:62%">Situation</th><th>Result</th></tr>
 <tr><td>Tier 3–4 target, malicious, score of at least 0.9, evidence attached</td><td>Automatic, simulated devices only</td></tr>

@@ -41,7 +41,8 @@ contribution of each feature, and the raw log lines. If a rule matches but the m
 fields. A test proves that adding tags changes neither the features nor the rules.
 
 **Vendor-neutral response.** Detection asks for `block_ip`, `disable_user` or `isolate_host`. Drivers translate this for FortiGate,
-Cisco ASA, Linux and Windows.
+Cisco ASA, Linux and Windows. Host commands are only those for the machine's operating system. `os` is our optional addition to the asset profile: the handout's GRC contract does not have it, so without it Blue
+goes by the logs the machine itself sends, and lists both kinds if it cannot tell.
 
 **Who decides.**
 

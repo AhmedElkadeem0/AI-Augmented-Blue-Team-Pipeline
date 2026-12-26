@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ import httpx
 from blue import simulate as s
 from blue.detect import Detector, windows_of
 from blue.normalize import attribute_actors, normalize
+from blue.pipeline import Pipeline, load_assets, validator
 from tests.common import detector, pipeline
 
 RUN = "7b0c2f0e-5a0e-4d53-9d0a-0c4110000001"
@@ -157,3 +159,26 @@ class EndToEnd(unittest.TestCase):
             for e in events:                    # everything within four minutes of an event shares a window with it
                 near = {id(x) for x in events if 0 <= x.ts - e.ts <= 240}
                 self.assertTrue(any(near <= w for w in sets))
+
+
+class OperatingSystem(unittest.TestCase):
+    def make(self, **known):
+        rows = [{k: v for k, v in r.items() if k != "os"} for r in load_assets()] + [
+            {"asset_id": "app01", "hostname": "app01", "ip_or_url": "10.10.0.61", "criticality_tier": 3, "mtd_minutes": 9, "rpo_minutes": 9, "applicable_standards": []} | known]
+        validator("assets.schema.json").validate(rows)
+        return Pipeline(detector(), rows, tempfile.mkdtemp())
+
+    def approved(self, p, logs):
+        """The host commands used after a person approves isolating the machine."""
+        p.ingest(logs)
+        i, n = next((i, n) for i in p.incidents.values() for n, a in enumerate(i["actions"]) if a.intent == "isolate_host")
+        p.decide(i["id"], n, True, "ana", "confirmed")
+        return {c.split(":")[0] for c in i["actions"][n].vendor_calls} - {"fortigate", "cisco_asa"}
+
+    def test_learned_from_logs_unless_the_inventory_says(self):
+        t = s.START + 10
+        windows = [s.logon(t, "u", "10.20.0.9", True, "app01"), s.persist(t + 5, "u", "app01", "wmi", "a.exe")]
+        self.assertEqual(self.approved(self.make(), windows), {"windows"})
+        self.assertEqual(self.approved(self.make(), s.scenarios()[0]["linux"]), {"linux"})
+        self.assertEqual(self.approved(self.make(os="linux"), windows), {"linux"})      # the inventory decides
+        self.assertEqual(self.approved(self.make(), windows + [s.ssh(t + 6, "u", "10.20.0.9", True, "app01")]), {"linux", "windows"})      # its logs disagree
