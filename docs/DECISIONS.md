@@ -43,6 +43,11 @@ attack, a host acting with no known remote source, or a host whose cron was chan
 whatever the tier or score. The host can still reach the SIEM. An incident with a backdoored host stays open until someone decides, even if the
 attacker's address was blocked automatically.
 
+**Virtual patches.** A patch is a claim that needs proof. Red's exploit must work before the patch, the WAF itself must block it and disguised
+variants afterwards (recognised by a header the application cannot forge), and a normal request must still work. Otherwise the rule is removed
+and the result says so. Rules are scoped to the path and weakness Red proved, to limit harm to normal users. A person approves each one.
+Exploits are replayed only to addresses in a hard-coded lab list. If a host may be compromised, a patch alone never counts as recovery.
+
 **Undo.** An analyst can release any action in force, with a reason. The device holds one block however many incidents asked for it, so a release
 applies to all of them. If new evidence arrives afterwards the action is proposed again, but never applied automatically: a person set it free,
 so only a person may act on it again.
@@ -54,8 +59,8 @@ too, because incidents are recalculated from them and slow campaigns span hours.
 one from another version stops startup instead of silently starting empty. The demo and `lab.collect` do not save state, so each replay starts clean.
 
 **Times.** MTTD runs from the first evidence to the event that completed detection, in log time. MTTC runs from
-incident creation to the last action, in real time, including any wait for approval. MTTR stays null because nothing measures
-recovery yet.
+incident creation to the last action, in real time, including any wait for approval. MTTR runs from incident creation until
+recovery is proven by re-test or confirmed by an analyst, and is null until then. New evidence afterwards clears it.
 
 **Analyst screen.** Three static files served by the API, with no framework or build step. Attackers write the log text, so it is only ever
 inserted as text, control and direction-changing characters are shown as codes, and the content security policy allows no inline script or

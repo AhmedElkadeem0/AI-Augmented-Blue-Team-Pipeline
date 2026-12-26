@@ -1,6 +1,7 @@
 services:
   blue:
     build: .
+    image: blue-soc-411-blue
     env_file: .env
     ports: ["127.0.0.1:8411:8411"]
     volumes: ["evidence:/app/out"]
@@ -8,5 +9,38 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    networks: [default, lab]
+    environment:
+      BLUE_WAF_TARGETS: ${BLUE_WAF_TARGETS:-}
+
+  # Virtual-patch lab: BLUE_WAF_TARGETS=merchant-portal=http://waf:8480 docker compose --profile patch up --build
+  waf:
+    profiles: [patch]
+    image: blue-soc-411-blue
+    depends_on: [blue]
+    command: ["uvicorn", "blue.waf:app", "--host", "0.0.0.0", "--port", "8480"]
+    environment:
+      BLUE_WAF_RULES: /app/out/waf_rules.json
+      BLUE_WAF_UPSTREAM: http://shop:8490
+    volumes: ["evidence:/app/out:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [lab]
+  shop:      # deliberately vulnerable; no port is published
+    profiles: [patch]
+    image: blue-soc-411-blue
+    depends_on: [blue]
+    command: ["uvicorn", "lab.vulnerable_app:app", "--host", "0.0.0.0", "--port", "8490"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [lab]
+
+networks:
+  lab:
+    internal: true
+    ipam:
+      config: [{subnet: 172.30.41.0/24}]
 volumes:
   evidence:

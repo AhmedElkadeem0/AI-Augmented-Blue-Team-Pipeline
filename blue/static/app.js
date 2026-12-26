@@ -2,6 +2,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const store = sessionStorage;
+const PATCH = {
+  open: ["Needs a patch decision", "warn"], mitigated: ["Patched and proven", "good"], failed: ["Patch failed and was removed", "bad"],
+  inconclusive: ["Not proven", "warn"], needs_code_fix: ["Needs a code fix", "bad"],
+};
 const LABEL = { malicious: ["Malicious", "bad"], uncertain: ["Uncertain", "warn"] };
 const STATE = {
   pending_approval: ["Needs a decision", "warn"], contained: ["Contained (simulated)", "good"], rejected: ["Rejected", ""], open: ["Open", "bad"],
@@ -10,7 +14,7 @@ const STATE = {
 const INTENT = { block_ip: "Block address", disable_user: "Disable account", isolate_host: "Isolate host" };
 const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isolate_host: "Reconnect host" };
 const drafts = {};          // reasons being typed, so that a refresh never loses them
-let incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
+let findings = [], incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
 const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
@@ -57,7 +61,7 @@ async function call(path, body) {
 
 function signOut() {
   session++;
-  store.clear(); incidents = []; shown = "";
+  store.clear(); incidents = []; findings = []; shown = "";
   for (const k in drafts) delete drafts[k];
   $("detail").replaceChildren(); $("list").replaceChildren();
   $("work").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = "";
@@ -69,9 +73,9 @@ async function refresh() {
   busy = true;
   const mine = session;
   try {
-    const got = await call("/api/v1/incidents");
+    const got = await Promise.all([call("/api/v1/incidents"), call("/api/v1/findings")]);
     if (mine !== session) return;
-    incidents = got;
+    [incidents, findings] = got;
     $("signin").hidden = true; $("work").hidden = $("signout").hidden = false;
     problem(""); draw();
   } catch (e) { problem(e.message); } finally { busy = false; }
@@ -90,17 +94,21 @@ function draw() {
   const order = [...incidents].sort((a, b) => pending(b) - pending(a) || b.detected_at_utc.localeCompare(a.detected_at_utc));
   const list = order.filter(i => filter === "all" || pending(i));
   const focus = document.activeElement?.id, at = document.activeElement?.selectionStart;
-  $("filters").replaceChildren(...[["pending", "Needs a decision", incidents.filter(pending).length], ["all", "All", incidents.length]].map(([k, text, n]) =>
+  $("filters").replaceChildren(...[["pending", "Needs a decision", incidents.filter(pending).length], ["all", "All", incidents.length], ["findings", "Red findings", findings.length]].map(([k, text, n]) =>
     h("button", { type: "button", id: `f-${k}`, "aria-pressed": String(filter === k), onclick: () => { filter = k; draw(); } }, `${text} (${n})`)));
-  $("list").replaceChildren(...(list.length ? list.map(i => h("li", null,
+  if (filter === "findings") $("list").replaceChildren(...(findings.length ? findings.map(f => h("li", null,
+    h("button", { type: "button", id: `i-${f.finding.finding_id}`, "aria-current": String(f.finding.finding_id === selected), onclick: () => choose(f.finding.finding_id) },
+      h("strong", null, `${f.finding.finding_id}: ${f.finding.cwe_id}`), h("span", null, f.finding.target_asset), h("span", null, tag(PATCH[f.status]))))) :
+    [h("li", { className: "soft" }, "No findings from Red yet.")]));
+  else $("list").replaceChildren(...(list.length ? list.map(i => h("li", null,
     h("button", { type: "button", id: `i-${i.incident_id}`, "aria-current": String(i.incident_id === selected), onclick: () => choose(i.incident_id) },
       h("strong", null, title(i)), h("span", null, `${i.actor} to ${i.target_asset}`),
       h("span", null, tag(label(i.label)), " · ", tag(overall(i))), h("span", { className: "soft" }, when(i.detected_at_utc))))) :
     [h("li", { className: "soft" }, incidents.length ? "Nothing is waiting for a decision." : "No incidents yet. They appear here as logs arrive.")]));
-  const i = incidents.find(x => x.incident_id === selected), now = JSON.stringify(i || null) + selected;
+  const i = incidents.find(x => x.incident_id === selected), f = findings.find(x => x.finding.finding_id === selected), now = JSON.stringify([i, f]) + selected;
   if (now !== shown || !$("detail").childElementCount) {
     shown = now;
-    $("detail").replaceChildren(...(i ? detail(i) : [h("section", { className: "soft" }, selected ? "This incident is not on the server. Its saved state may have been cleared." : "Choose an incident to see why it was raised and what is proposed.")]));
+    $("detail").replaceChildren(...(i ? detail(i) : f ? finding(f) : [h("section", { className: "soft" }, selected ? "This item is not on the server. Its saved state may have been cleared." : "Choose an incident to see why it was raised and what is proposed.")]));
   }
   if (focus && document.activeElement?.id !== focus && $(focus)) {
     $(focus).focus({ preventScroll: true });
@@ -112,11 +120,18 @@ function choose(id) { selected = id; history.replaceState(null, "", `#${id}`); d
 
 function detail(i) {
   const x = i.explanation, facts = { "Target": i.target_asset, "Source": i.actor, "Model score": x.model_score ?? i.confidence,
-    "Detected": when(i.detected_at_utc), "Time to detect": lasting(i.mttd_sec), "Time to contain": i.mttc_sec == null ? "Not contained" : lasting(i.mttc_sec) };
+    "Detected": when(i.detected_at_utc), "Time to detect": lasting(i.mttd_sec), "Time to contain": i.mttc_sec == null ? "Not contained" : lasting(i.mttc_sec),
+    "Time to recover": i.mttr_sec == null ? "Not recovered" : lasting(i.mttr_sec) };
   return [
     h("section", null, h("h2", null, title(i)), h("p", null, tag(label(i.label)), " · ", tag(overall(i))),
       h("dl", null, Object.entries(facts).map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, String(v)))))),
     h("section", null, h("h3", null, "Proposed actions"), i.actions.length ? i.actions.map((a, n) => action(i, a, n)) : h("p", null, "None.")),
+    h("section", null, h("h3", null, "Recovery"),
+      i.recovery ? h("p", null, i.recovery.basis === "virtual_patch" ? i.recovery.reason : `Confirmed by ${i.recovery.by}: ${i.recovery.reason}`) :
+      i.residual_status === "pending_approval" ? h("p", null, "Decide on every proposed action first.") :
+      [h("p", null, "Confirm only when the affected system is clean and back in service. This stops the time-to-recover clock."),
+        form(`${i.incident_id}-recover`, [["Mark as recovered", `/api/v1/incidents/${encodeURIComponent(i.incident_id)}/recover`, {}]])],
+      i.finding_ids.length ? h("p", null, "Red findings from the same exercise: ", i.finding_ids.map(id => [h("button", { type: "button", id: `l-${id}`, onclick: () => { filter = "findings"; choose(id); } }, id), " "])) : null),
     h("section", null, h("h3", null, "Why it was raised"), h("p", null, x.reasoning),
       x.features.length ? h("div", { className: "scroll" }, h("table", null,
         h("thead", null, h("tr", null, h("th", null, "Measured"), h("th", null, "Value"), h("th", null, "Effect on the model score"))),
@@ -130,6 +145,26 @@ function detail(i) {
     h("section", null, h("h3", null, `Evidence (${x.evidence.length} of ${x.evidence_total} log lines)`),
       x.evidence.map(e => h("div", null, h("span", { className: "soft" }, `${when(e.timestamp_utc)} · ${e.source} · ${e.kind}`), h("pre", null, e.raw_log)))),
   ];
+}
+
+function finding(f) {
+  const x = f.finding, path = `/api/v1/findings/${encodeURIComponent(x.finding_id)}/`, facts = { "Target": x.target_asset, "ATT&CK": x.mitre_technique_id, "STRIDE": x.stride_category, "CVSS": x.cvss_vector };
+  const steps = x.chain_steps || [x], tone = t => t.ok === null ? "warn" : t.ok ? "good" : "bad";
+  return [
+    h("section", null, h("h2", null, `${x.finding_id}: ${x.cwe_id}`), h("p", null, tag(PATCH[f.status])), f.reason ? h("p", null, f.reason) : null,
+      h("dl", null, Object.entries(facts).map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v))))),
+    h("section", null, h("h3", null, "Virtual patch"),
+      f.rules.map(r => h("p", null, `Block ${r.weakness} patterns on ${r.path} (rule ${r.id})`)), f.skipped.map(s => h("p", { className: "warn" }, s)),
+      f.active ? form(x.finding_id, [["Remove patch", `${path}unpatch`, {}]]) :
+      f.rules.length ? [h("p", { className: "soft" }, "Approving replays Red's exploit in the lab, deploys the rule, then tests again. A patch that does not work is removed."),
+        form(x.finding_id, [["Patch and re-test", `${path}patch`, {}]])] : null),
+    f.tests.length ? h("section", null, h("h3", null, "Re-test"), h("div", { className: "scroll" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Test"), h("th", null, "Result"))),
+      h("tbody", null, f.tests.map(t => h("tr", null, h("td", null, { before: "Before patch", after: "After patch" }[t.phase] || "Error"), h("td", null, t.test), h("td", { className: tone(t) }, t.result))))))) : null,
+    f.history.length ? h("section", null, h("h3", null, "Decisions"), f.history.map(d => h("p", null, `${when(d.at)}: ${d.by} chose to ${d.what === "patch" ? "patch" : "remove the patch"} (${d.reason}). Result: ${PATCH[d.result][0].toLowerCase()}.`))) : null,
+    h("section", null, h("h3", null, `Red's exploit (${steps.length} step${steps.length > 1 ? "s" : ""})`), steps.map((s, n) =>
+      h("div", null, h("span", { className: "soft" }, `Step ${n + 1} · ${s.cwe_id}`), h("pre", null, JSON.stringify(s.verified_poc.request, null, 2))))),
+  ].filter(Boolean);
 }
 
 function action(i, a, n) {
@@ -159,7 +194,8 @@ function form(key, choices) {
     try {
       const updated = await call(path, { ...fields, analyst: store.name, reason: reason.value.trim() });
       delete drafts[key];
-      incidents = incidents.map(x => x.incident_id === updated.incident_id ? updated : x);
+      if (updated.finding) findings = findings.map(x => x.finding.finding_id === updated.finding.finding_id ? updated : x);
+      else incidents = incidents.map(x => x.incident_id === updated.incident_id ? updated : x);
       draw(); checkAudit(); refresh();
     } catch (e) { error.textContent = e.message; buttons.forEach(b => { b.disabled = false; }); refresh(); }
   }

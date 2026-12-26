@@ -8,6 +8,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
+from jsonschema import ValidationError
 from pydantic import BaseModel, Field
 
 from .pipeline import Pipeline, load_assets, train
@@ -95,16 +96,52 @@ def release(incident_id: str, index: int, d: Release):
     return change(incident_id, index, lambda p: p.release(incident_id, index, d.analyst, d.reason))
 
 
+@app.post("/api/v1/incidents/{incident_id}/recover", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def recover(incident_id: str, d: Release):
+    return change(incident_id, None, lambda p: p.recover(incident_id, d.analyst, d.reason))
+
+
 def change(incident_id, index, apply):
+    """`index` is None when the whole incident is meant."""
     with lock:
         p = state["pipeline"]
-        if incident_id not in p.incidents or not 0 <= index < len(p.incidents[incident_id]["actions"]):
+        if incident_id not in p.incidents or index is not None and not 0 <= index < len(p.incidents[incident_id]["actions"]):
             raise HTTPException(404, "no such action")
-        try:
-            apply(p)
-        except (ValueError, PermissionError) as error:
-            raise HTTPException(409, str(error)) from error
+        attempt(lambda: apply(p))
         return p.view(p.incidents[incident_id])
+
+
+def attempt(apply):
+    try:
+        return apply()
+    except (ValueError, PermissionError) as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@app.post("/api/v1/findings", dependencies=[needs("BLUE_INGEST_TOKEN")])
+def add_finding(finding: dict):
+    with lock:
+        try:
+            new = attempt(lambda: state["pipeline"].add_finding(finding))
+        except ValidationError as error:
+            raise HTTPException(422, f"{error.json_path}: {error.message[:300]}") from error
+        return {"finding_id": finding["finding_id"], "new": new, "status": state["pipeline"].findings[finding["finding_id"]]["status"]}
+
+
+@app.get("/api/v1/findings", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def findings():
+    with lock:
+        return list(state["pipeline"].findings.values())
+
+
+@app.post("/api/v1/findings/{finding_id}/{what}", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def change_patch(finding_id: str, what: Literal["patch", "unpatch"], d: Release):
+    with lock:
+        p = state["pipeline"]
+        if finding_id not in p.findings:
+            raise HTTPException(404, "no such finding")
+        attempt(lambda: (p.patch_finding if what == "patch" else p.unpatch_finding)(finding_id, d.analyst, d.reason))
+        return p.findings[finding_id]
 
 
 app.mount("/", Screen(directory=Path(__file__).parent / "static", html=True))      # last, so the API routes win

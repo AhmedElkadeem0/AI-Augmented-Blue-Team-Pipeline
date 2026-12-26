@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import simulate, slow
+from . import patch, simulate, slow
 from .detect import Detector, extract, rules, windows_of
 from .normalize import ParseError, attribute_actors, iso, normalize
 from .soar import Action, Audit, Soar
@@ -74,12 +74,17 @@ class Pipeline:
         self.soar = Soar(self.audit)
         self.events, self.incidents, self.batches = [], {}, {}
         self.contract = validator("incident.schema.json")
+        self.findings, self.finding_contract = {}, validator("findings.schema.json")
+        self.waf, self.waf_rules = patch.targets(), self.out / "waf_rules.json"
         self.store = Store(self.out / "state.db") if persist else None
         if self.store:
-            self.events, self.incidents, self.batches = self.store.load()
+            self.events, self.incidents, self.batches, self.findings = self.store.load()
             past = [(a.status, (a.intent, a.target)) for i in self.incidents.values() for a in i["actions"]]
             self.soar.enforced = {what for status, what in past if status == "simulated"}
             self.soar.released = {what for status, what in past if status == "released"} - self.soar.enforced
+
+        if self.waf:
+            self.deploy_patches()       # the saved findings decide what is in force, not whatever file was left behind
 
     def ingest(self, logs, batch_id=None):
         """A repeated batch_id returns the first result and changes nothing."""
@@ -149,6 +154,9 @@ class Pipeline:
                         confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
                         run=runs.pop() if len(runs) == 1 else None, explanation=worst.explanation,
                         brief=brief(techniques, worst.explanation, asset, actor))
+        if incident.get("recovery") and last > incident["recovery"]["last_event"]:
+            self.audit.write("reopened", incident_id=incident["id"], reason="new evidence after recovery")
+            incident["recovery"] = None
         self.incidents[incident["id"]] = incident
         wanted = [("block_ip", actor)] if not actor.startswith("host:") else []
         wanted += [("disable_user", u) for u in sorted({e.user for e in evidence if e.source == "windows" and e.kind == "kerberos_tgs"})]
@@ -211,18 +219,119 @@ class Pipeline:
         for i in affected:
             self.export(i)
 
+    def recover(self, incident_id, analyst, reason):
+        """A person confirms that the affected system is clean and back in service. This stops the MTTR clock."""
+        incident = self.incidents[incident_id]
+        if incident.get("recovery"):
+            raise ValueError("the incident is already marked as recovered")
+        if incident["residual"] == "pending_approval":
+            raise ValueError("an action still needs a decision")
+        if not reason.strip():
+            raise ValueError("a reason is required")
+        self.set_recovery(incident, "analyst", analyst, reason)
+        self.keep([incident])
+
+    def set_recovery(self, incident, basis, by, reason):
+        incident["recovery"] = {"basis": basis, "by": by, "reason": reason, "last_event": incident["last"],
+                                "mttr": round(max(0.0, time.time() - incident["opened"]), 4)}
+        self.audit.write("recovered", incident_id=incident["id"], basis=basis, analyst=by, reason=reason)
+        self.settle(incident)
+
+    def keep(self, incidents, findings=()):
+        if self.store:
+            self.store.save(incidents, findings=findings)
+        for i in incidents:
+            self.export(i)
+
+    def add_finding(self, finding):
+        """Accept a verified finding from Red. Return False if the same one was already here."""
+        self.finding_contract.validate(finding)
+        key = finding["finding_id"]
+        if key in self.findings:
+            if self.findings[key]["finding"] != finding:
+                raise ValueError(f"{key} was already received with different content")
+            return False
+        rules, skipped = patch.rules_for(finding)
+        f = {"finding": finding, "status": "open" if rules else "needs_code_fix", "rules": rules, "skipped": skipped, "active": False, "reason": "",
+             "tests": [], "history": []}
+        self.findings[key] = f
+        self.audit.write("finding_received", finding_id=key, exercise_run_id=finding["exercise_run_id"], target=finding["target_asset"])
+        self.keep(self.review(f), [f])
+        return True
+
+    def patch_finding(self, finding_id, analyst, reason):
+        """A person approves the virtual patch. It stays only if the re-test proves that it works."""
+        f = self.findings[finding_id]
+        if not f["rules"] or f["active"]:
+            raise ValueError("the patch is already in force" if f["active"] else "this finding cannot be patched by a WAF")
+        if not reason.strip():
+            raise ValueError("a reason is required")
+        url = self.waf.get(f["finding"]["target_asset"])
+        if not url:
+            raise ValueError(f"no WAF is configured for {f['finding']['target_asset']}")
+
+        def switch(on):
+            f["active"] = on
+            self.deploy_patches()
+        self.audit.write("patch_approved", finding_id=finding_id, analyst=analyst, reason=reason, rules=f["rules"])
+        f["status"], f["reason"], f["tests"] = patch.retest(url, f["finding"], f["rules"], lambda: switch(True), lambda: switch(False))
+        self.note_patch(f, "patch", analyst, reason)
+        self.keep(self.review(f), [f])
+
+    def unpatch_finding(self, finding_id, analyst, reason):
+        f = self.findings[finding_id]
+        if not f["active"]:
+            raise ValueError("no patch is in force")
+        if not reason.strip():
+            raise ValueError("a reason is required")
+        f["active"], f["status"], f["reason"], f["tests"] = False, "open", "The patch was removed, so the weakness is exposed again unless the code was fixed.", []
+        self.deploy_patches()
+        self.note_patch(f, "remove", analyst, reason)
+        self.keep(self.review(f), [f])
+
+    def note_patch(self, f, what, analyst, reason):
+        f["history"].append({"at": iso(datetime.now(timezone.utc)), "what": what, "by": analyst, "reason": reason, "result": f["status"]})
+        self.audit.write("patch_result", finding_id=f["finding"]["finding_id"], step=what, status=f["status"], reason=f["reason"], tests=f["tests"])
+
+    def deploy_patches(self):
+        patch.deploy(self.waf_rules, [r for f in self.findings.values() if f["active"] for r in f["rules"]])
+
+    def linked(self, incident):
+        """Findings from the same exercise run on the same asset."""
+        asset = incident["asset"] and incident["asset"]["asset_id"]
+        return [f for f in self.findings.values() if incident["run"] and f["finding"]["exercise_run_id"].lower() == incident["run"] and f["finding"]["target_asset"] == asset]
+
+    def review(self, f):
+        """Update recovery of the incidents a finding belongs to. A host that may be compromised is never declared clean by a patch."""
+        changed = []
+        for i in self.incidents.values():
+            findings = self.linked(i)
+            if f not in findings:
+                continue
+            fixed, recovery = all(x["status"] == "mitigated" for x in findings), i.get("recovery")
+            if fixed and not recovery and not any(a.intent == "isolate_host" for a in i["actions"]):
+                self.set_recovery(i, "virtual_patch", "re-test", "Every linked finding is patched and the re-test proved it.")
+            elif not fixed and recovery and recovery["basis"] == "virtual_patch":
+                i["recovery"] = None
+                self.audit.write("reopened", incident_id=i["id"], reason="a linked finding is no longer mitigated")
+                self.settle(i)
+            else:
+                continue
+            changed.append(i)
+        return changed
+
     def settle(self, incident):
         states = [a.status for a in incident["actions"]]
-        incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if states and set(states) == {"simulated"}
+        incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if incident.get("recovery") or states and set(states) == {"simulated"}
                                 else "rejected" if "rejected" in states and "released" not in states else "open")
-        if incident["residual"] == "contained" and incident["mttc"] is None:
+        if incident["residual"] == "contained" and incident["mttc"] is None and not incident.get("recovery"):
             incident["mttc"] = round(max(0.0, time.time() - incident["opened"]), 4)
 
     def record(self, i):
         simulated = any(a.status in ("simulated", "released") for a in i["actions"])
         r = {"incident_id": i["id"], "exercise_run_id": i["run"], "target_asset": i["asset"]["asset_id"] if i["asset"] else "unknown",
              "mitre_technique_id": i["techniques"][0] if i["techniques"] else "unknown", "mttd_sec": round(max(0, i["detected"] - i["first"]), 3),
-             "mttc_sec": i["mttc"], "mttr_sec": None,
+             "mttc_sec": i["mttc"], "mttr_sec": (i.get("recovery") or {}).get("mttr"),
              "containment_action": "; ".join(f"{a.intent}:{a.target}={a.status}" for a in i["actions"]) or "none",
              "residual_status": i["residual"], "mitre_technique_ids": i["techniques"], "detected_at_utc": iso(datetime.fromtimestamp(i["detected"], timezone.utc)),
              "confidence": i["confidence"], "explanation": i["explanation"], "execution_mode": "simulated" if simulated else "none"}
@@ -242,4 +351,5 @@ class Pipeline:
             f.write(json.dumps(record) + "\n")
 
     def view(self, i):
-        return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]]}
+        return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]],
+                                 "recovery": i.get("recovery"), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}

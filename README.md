@@ -4,6 +4,7 @@ Reads FortiGate, Cisco, Suricata, Windows/AD and Linux logs, detects attacks wit
 explains each alert, and contains threats behind a safety gate. Lab use only.
 
 **Containment is simulated.** The system prints the vendor calls it would make. No device is changed.
+Virtual patches are real, but only on the lab WAF in this repository.
 
 ```
 logs -> normalize.py -> detect.py -> pipeline.py -> soar.py -> GRC record (or out/outbox.jsonl)
@@ -18,6 +19,7 @@ pip install -r requirements.txt
 python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
 python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants
 python3 -m blue.evaluate_slow   # attacks spread over hours
+python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve for the screen
 ./check.sh                  # everything, in parallel
 
 cp .env.example .env        # fill in both tokens
@@ -30,8 +32,21 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `GET /api/v1/incidents` | analyst | Incidents with explanation, brief and actions |
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
 | `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"analyst": "...", "reason": "..."}` |
+| `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
+| `GET /api/v1/findings` | analyst | Findings with patch status and test results |
+| `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |
+| `POST /api/v1/incidents/{id}/recover` | analyst | Confirm recovery, which sets MTTR |
 | `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |
+
+## Virtual patches
+
+Red sends a verified finding. After an analyst approves, Blue replays the exploit against the lab app, deploys a rule on the lab WAF, and tests
+again. With Docker, in an isolated network:
+
+```sh
+BLUE_WAF_TARGETS=merchant-portal=http://waf:8480 docker compose --profile patch up --build
+```
 
 ## Saved state
 

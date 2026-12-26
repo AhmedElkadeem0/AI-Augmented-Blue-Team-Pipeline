@@ -28,6 +28,7 @@ class Store:
             self.db.execute("CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, ts REAL NOT NULL, body TEXT NOT NULL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS incidents (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS batches (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS findings (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             self.db.execute(f"PRAGMA user_version={VERSION}")
             self.db.commit()
         except sqlite3.DatabaseError as error:
@@ -39,21 +40,24 @@ class Store:
             raise
 
     def load(self):
-        """Return (events, incidents, batches)."""
+        """Return (events, incidents, batches, findings)."""
         rows = lambda sql: self.db.execute(sql).fetchall()
         events = [Event(**json.loads(body)) for body, in rows("SELECT body FROM events ORDER BY ts, seq")]
         incidents = {}
         for key, body in rows("SELECT id, body FROM incidents ORDER BY rowid"):
             incidents[key] = json.loads(body)
             incidents[key]["actions"] = [Action(**a) for a in incidents[key]["actions"]]
-        return events, incidents, {key: json.loads(body) for key, body in rows("SELECT id, body FROM batches")}
+        table = lambda name: {key: json.loads(body) for key, body in rows(f"SELECT id, body FROM {name} ORDER BY rowid")}
+        return events, incidents, table("batches"), table("findings")
 
-    def save(self, incidents, events=(), batch=None, keep=None):
+    def save(self, incidents, events=(), batch=None, keep=None, findings=()):
         """`batch` is (id, result). `keep` limits the events table to the newest ones."""
         with self.db:      # commits, or rolls back on any error
             self.db.executemany("INSERT INTO events (ts, body) VALUES (?, ?)", [(e.ts, json.dumps(asdict(e))) for e in events])
             self.db.executemany("INSERT INTO incidents VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body",
                                 [(i["id"], json.dumps(i | {"actions": [asdict(a) for a in i["actions"]]})) for i in incidents])
+            self.db.executemany("INSERT INTO findings VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body",
+                                [(f["finding"]["finding_id"], json.dumps(f)) for f in findings])
             if batch:
                 self.db.execute("INSERT INTO batches VALUES (?, ?)", (batch[0], json.dumps(batch[1])))
             if keep is not None:

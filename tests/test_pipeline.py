@@ -28,7 +28,7 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual((r["target_asset"], r["residual_status"], r["exercise_run_id"]), (asset, status, RUN))
             self.assertLessEqual(techniques, set(r["mitre_technique_ids"]))
             self.assertTrue(r["explanation"]["features"] and r["explanation"]["evidence"] and r["explanation"]["reasoning"])
-            self.assertIsNone(r["mttr_sec"])
+            self.assertIsNone(r["mttr_sec"])      # nobody has recovered anything yet
             self.assertIsNone(r["mttc_sec"])
         # The attacker's address is blocked at once, but the machine with the cron backdoor waits for a person.
         self.assertEqual([(a.intent, a.target, a.status) for a in got["10.20.3.88"]["actions"]],

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "API-03 verified finding, as Blue reads it",
+  "description": "Field names come from the handout. The layout of verified_poc and chain_steps is Blue's proposal and must be agreed with Red (DEP-01). Extra fields are allowed.",
+  "type": "object",
+  "required": ["finding_id", "exercise_run_id", "target_asset", "cwe_id", "stride_category", "mitre_technique_id", "cvss_vector", "exploit_status"],
+  "anyOf": [{"required": ["verified_poc"]}, {"required": ["chain_steps"]}],
+  "properties": {
+    "finding_id": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,100}$"},
+    "exercise_run_id": {"type": "string", "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"},
+    "target_asset": {"type": "string", "minLength": 1, "maxLength": 200},
+    "cwe_id": {"$ref": "#/$defs/cwe"},
+    "stride_category": {"type": "string", "minLength": 1, "maxLength": 100},
+    "mitre_technique_id": {"type": "string", "pattern": "^T[0-9]{4}([.][0-9]{3})?$"},
+    "cvss_vector": {"type": "string", "pattern": "^CVSS:[34][.][0-9]/"},
+    "exploit_status": {"const": "verified"},
+    "verified_poc": {"$ref": "#/$defs/poc"},
+    "chain_steps": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["cwe_id", "verified_poc"],
+        "properties": {"cwe_id": {"$ref": "#/$defs/cwe"}, "verified_poc": {"$ref": "#/$defs/poc"}}
+      }
+    }
+  },
+  "$defs": {
+    "cwe": {"type": "string", "pattern": "^CWE-[0-9]{1,5}$"},
+    "exchange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request", "success"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path"],
+          "properties": {
+            "method": {"enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+            "path": {"type": "string", "pattern": "^/(?!/)[^?#\\s\\\\]*$", "maxLength": 2000},
+            "query": {"$ref": "#/$defs/strings"},
+            "form": {"$ref": "#/$defs/strings"},
+            "json": {"type": "object"},
+            "headers": {"$ref": "#/$defs/headers"}
+          }
+        },
+        "success": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["body_contains"],
+          "properties": {"status": {"type": "integer"}, "body_contains": {"type": "string", "minLength": 1, "maxLength": 2000}}
+        }
+      }
+    },
+    "poc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request", "success"],
+      "properties": {
+        "request": {"$ref": "#/$defs/exchange/properties/request"},
+        "success": {"$ref": "#/$defs/exchange/properties/success"},
+        "extract": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "after", "before"],
+          "properties": {"name": {"type": "string", "pattern": "^[a-z_]{1,30}$"}, "after": {"type": "string", "minLength": 1}, "before": {"type": "string", "minLength": 1}}
+        },
+        "control": {"$ref": "#/$defs/exchange"}
+      }
+    },
+    "strings": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 8000}, "maxProperties": 50},
+    "headers": {
+      "type": "object", "maxProperties": 20,
+      "propertyNames": {"pattern": "^[A-Za-z0-9-]{1,60}$", "not": {"pattern": "^([Hh][Oo][Ss][Tt]|[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ll][Ee][Nn][Gg][Tt][Hh]|[Tt][Rr][Aa][Nn][Ss][Ff][Ee][Rr]-[Ee][Nn][Cc][Oo][Dd][Ii][Nn][Gg])$"}},
+      "additionalProperties": {"type": "string", "pattern": "^[ -~]*$", "maxLength": 4000}
+    }
+  }
+}
