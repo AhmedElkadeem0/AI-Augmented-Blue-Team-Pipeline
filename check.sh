@@ -17,6 +17,7 @@ go narrate python3 -m unittest tests.test_narrate
 go responder python3 -m unittest tests.test_responder
 go timeline python3 -m unittest tests.test_timeline
 go quality python3 -m unittest tests.test_quality
+go history python3 -m unittest tests.test_history
 go syslog python3 -m unittest tests.test_syslog
 go demo python3 -m blue.demo
 bad=0

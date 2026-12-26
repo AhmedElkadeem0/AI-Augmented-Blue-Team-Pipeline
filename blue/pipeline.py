@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from . import lateral, narrate, patch, responder, simulate, slow, timeline
 from .detect import Detector, by_shell, extract, gives_root, outbound, rules, windows_of
-from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
+from .normalize import PARSERS, PERSISTENCE, ParseError, attribute_actors, iso, normalize
 from .soar import IN_FORCE, MINUTES, SYSTEMS, Action, Audit, Soar
 from .store import Store
 from .triage import brief
@@ -73,6 +73,7 @@ class Pipeline:
         self.audit = Audit(self.out / "audit.jsonl")
         self.soar = Soar(self.audit, devices=responder.devices())
         self.events, self.incidents, self.batches = [], {}, {}
+        self.started, self.intake = time.time(), {}      # source: lines used and not used since the start, and the last one not used
         self.systems = {}      # asset_id: the operating systems whose logs it has sent
         self.contract = validator("incident.schema.json")
         self.findings, self.finding_contract = {}, validator("findings.schema.json")
@@ -95,10 +96,14 @@ class Pipeline:
             return self.batches[batch_id]
         new, rejected = [], []
         for i, (source, raw) in enumerate(logs):
+            seen = self.intake.setdefault(source, {"used": 0, "not_used": 0, "sample": None})
             try:
                 new.append(normalize(source, raw))
+                seen["used"] += 1
             except ParseError as error:
                 rejected.append({"index": i, "error": str(error)})
+                seen["not_used"] += 1
+                seen["sample"] = raw[:500]
         self.learn_systems(new)
         self.events = attribute_actors(self.events + new)
         fresh = {id(e) for e in new}
@@ -127,6 +132,24 @@ class Pipeline:
         if batch_id:
             self.batches[batch_id] = result
         return result
+
+    def sources(self):
+        """Which kinds of logs arrive, and which machines of the inventory send none of their own: those are blind spots."""
+        kinds, hosts = {}, {}
+        for e in self.events:
+            for table, key in ((kinds, e.source), (hosts, e.host_id.lower() if e.host_id and e.source in SYSTEMS else None)):
+                if key:
+                    n, newest = table.get(key, (0, ""))
+                    table[key] = n + 1, max(newest, e.timestamp_utc)
+        machines = {}
+        for host, (n, newest) in hosts.items():
+            if asset := self.lookup.get(host):
+                before = machines.get(asset["asset_id"], (0, ""))
+                machines[asset["asset_id"]] = before[0] + n, max(before[1], newest)
+        nothing = {"used": 0, "not_used": 0, "sample": None}
+        return {"started_at_utc": iso(datetime.fromtimestamp(self.started, timezone.utc)), "limit": MAX_EVENTS,
+                "types": [{"source": k, "kept": kinds.get(k, (0, None))[0], "newest": kinds.get(k, (0, None))[1], **self.intake.get(k, nothing)} for k in PARSERS],
+                "machines": [{"asset_id": k, "tier": a["criticality_tier"], "kept": machines.get(k, (0, None))[0], "newest": machines.get(k, (0, None))[1]} for k, a in self.assets.items()]}
 
     def learn_systems(self, events):
         for source, host in {(e.source, e.host_id) for e in events if e.source in SYSTEMS and e.host_id}:
@@ -366,7 +389,7 @@ class Pipeline:
 
     def note_patch(self, f, what, analyst, reason):
         f["history"].append({"at": iso(datetime.now(timezone.utc)), "what": what, "by": analyst, "reason": reason, "result": f["status"]})
-        self.audit.write("patch_result", finding_id=f["finding"]["finding_id"], step=what, status=f["status"], reason=f["reason"], tests=f["tests"])
+        self.audit.write("patch_result", finding_id=f["finding"]["finding_id"], step=what, status=f["status"], reason=f["reason"], tests=f["tests"], analyst=analyst, analyst_reason=reason)
 
     def deploy_patches(self):
         patch.deploy(self.waf_rules, [r for f in self.findings.values() if f["active"] for r in f["rules"]])

@@ -23,6 +23,11 @@ class Api(unittest.TestCase):
             self.assertEqual(c.post("/api/v1/events", json=body, headers=ingest).json()["accepted"], len(logs))
             self.assertEqual(c.get("/api/v1/quality", headers=ingest).status_code, 401)
             self.assertIn("matrix", c.get("/api/v1/quality", headers=analyst).json())
+            for path in ("sources", "activity"):
+                self.assertEqual(c.get(f"/api/v1/{path}", headers=ingest).status_code, 401)
+            self.assertEqual(c.get("/api/v1/activity?limit=0", headers=analyst).status_code, 422)
+            self.assertTrue(c.get("/api/v1/activity?limit=1", headers=analyst).json()["intact"])
+            self.assertEqual(len(c.get("/api/v1/sources", headers=analyst).json()["types"]), 5)
             incident = c.get("/api/v1/incidents", headers=analyst).json()[0]
             url = f"/api/v1/incidents/{incident['incident_id']}/actions"
             ok = {"approve": True, "analyst": "ana", "reason": "confirmed"}

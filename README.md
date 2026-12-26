@@ -36,6 +36,8 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"analyst": "...", "reason": "..."}` |
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
 | `GET /api/v1/quality` | analyst | Measured detection quality, and whether it still describes the running detector |
+| `GET /api/v1/sources` | analyst | Log types and inventory machines, with how much each sent |
+| `GET /api/v1/activity` | analyst | The audit log, newest first: `?find=ana&people=true&limit=100` |
 | `GET /api/v1/syslog` | analyst | Which devices send logs, when each was last heard, and lines lost |
 | `GET /api/v1/findings` | analyst | Findings with patch status and test results |
 | `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |

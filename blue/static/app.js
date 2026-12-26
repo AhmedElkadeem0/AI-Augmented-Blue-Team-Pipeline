@@ -16,7 +16,7 @@ const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isol
 const drafts = {};          // reasons being typed, so that a refresh never loses them
 const opened = new Set();      // undo sections the analyst opened, kept open across refreshes
 const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
-let findings = [], incidents = [], devices = [], quality = null, page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
+let findings = [], incidents = [], devices = [], quality = null, people = true, wanted = 100, asked = 0, page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
 const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
@@ -64,13 +64,17 @@ async function call(path, body) {
   return data;
 }
 
+const PAGES = ["overview", "quality", "sources", "activity"];
 function signOut() {
   session++;
   store.clear(); incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
   for (const k in aiErrors) delete aiErrors[k];
   $("detail").replaceChildren(); $("list").replaceChildren(); $("overview").replaceChildren(); $("quality").replaceChildren(); quality = null;
-  $("work").hidden = $("overview").hidden = $("quality").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
+  $("sources").replaceChildren(); $("entries").replaceChildren(); $("find").value = ""; people = true; wanted = 100; asked++;
+  $("who-people").setAttribute("aria-pressed", true); $("who-all").setAttribute("aria-pressed", false);
+  for (const id of PAGES) $(id).hidden = true;
+  $("work").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
   $("token").focus();
 }
 
@@ -103,7 +107,7 @@ const byUrgency = () => [...incidents].sort((a, b) => pending(b) - pending(a) ||
 // The address after # is a page, or the incident or finding to open.
 function go() {
   const to = location.hash.slice(1);
-  page = !to ? "overview" : ["overview", "quality"].includes(to) ? to : "incidents";
+  page = !to ? "overview" : PAGES.includes(to) ? to : "incidents";
   if (page === "incidents" && to !== "incidents") {
     selected = to;
     const i = incidents.find(x => x.incident_id === to);
@@ -114,10 +118,12 @@ function go() {
 }
 
 function draw() {
-  $("overview").hidden = page !== "overview"; $("quality").hidden = page !== "quality"; $("work").hidden = page !== "incidents";
+  for (const id of PAGES) $(id).hidden = page !== id;
+  $("work").hidden = page !== "incidents";
   for (const a of $("menu").children) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   if (page === "overview") { overview(); return; }
   if (page === "quality") { showQuality(); return; }
+  if (page === "sources" || page === "activity") { load(); return; }
   const order = byUrgency();
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean), found = text => words.every(w => text.toLowerCase().includes(w));
   const list = order.filter(i => (filter === "all" || pending(i)) && found([title(i), i.actor, i.target_asset, i.label, i.incident_id, ...i.mitre_technique_ids].join(" ")));
@@ -179,13 +185,95 @@ function overview() {
     h("div", { className: "halves" },
       ranked("Techniques seen", "Technique", incidents.flatMap(i => i.mitre_technique_ids), t => [names.get(t) || t, " ", h("span", { className: "code" }, t)]),
       ranked("Machines targeted", "Machine", incidents.map(i => i.target_asset), t => [t === "unknown" ? "Not in the inventory" : t, tiers.has(t) ? h("span", { className: "soft" }, ` Tier ${tiers.get(t)}`) : null])),
-    feeds(),
+    h("section", null, h("h3", null, "Log sources"), h("p", null, tag(feedState()), " ", h("a", { id: "to-sources", href: "#sources" }, "See all sources"))),
   ];
-  const now = $("overview").children;
+  update($("overview"), body);
+}
+
+// Replace only what changed, so that a refresh does not disturb reading or the keyboard.
+function update(box, body) {
+  const now = box.children;
   if (body.length === now.length && body.every((x, n) => x.isEqualNode(now[n]))) return;
   const focus = document.activeElement?.id;
-  $("overview").replaceChildren(...body);
+  box.replaceChildren(...body);
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+
+async function load() {
+  const mine = ++asked, at = page;
+  try {
+    const got = await call(at === "sources" ? "/api/v1/sources" : `/api/v1/activity?${new URLSearchParams({ find: $("find").value, people, limit: wanted })}`);
+    if (mine !== asked || at !== page) return;      // a newer question was asked meanwhile
+    at === "sources" ? update($("sources"), sources(got)) : update($("entries"), activity(got));
+  } catch (e) { if (mine === asked) problem(e.message); }
+}
+
+const amount = n => n.toLocaleString("en");
+function sources(s) {
+  const blind = s.machines.filter(m => !m.kept);
+  return [
+    h("h2", null, "Log sources"),
+    h("section", null, h("h3", null, "Machines"), h("p", { className: blind.length ? "warn" : "" }, blind.length ? `${blind.length} of ${s.machines.length} machines in the inventory have sent no logs of their own. Blue can only see them through the network devices.` : "Every machine in the inventory has sent its own logs."),
+      h("div", { className: "scroll" }, h("table", null, h("thead", null, h("tr", null, ["Machine", "Tier", "Own logs", "Newest log"].map(x => h("th", null, x)))),
+        h("tbody", null, s.machines.map(m => h("tr", null, h("td", null, m.asset_id), h("td", null, String(m.tier)), h("td", null, m.kept ? amount(m.kept) : tag(["None", "warn"])), h("td", null, m.newest ? when(m.newest) : "–"))))))),
+    feeds(),
+    h("section", null, h("h3", null, "Types of log"), h("div", { className: "scroll" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Type"), ["Kept for analysis", "Used", "Not used"].map(x => h("th", { className: "n" }, x)), h("th", null, "Newest log"))),
+      h("tbody", null, s.types.map(t => h("tr", null, h("td", null, SOURCE[t.source] || t.source), [t.kept, t.used, t.not_used].map(n => h("td", { className: "n" }, amount(n))), h("td", null, t.newest ? when(t.newest) : "–")))))),
+      h("p", { className: "soft" }, `Used and not used are counted since the service started, ${when(s.started_at_utc)}. The newest ${amount(s.limit)} events are kept. "Not used" lines are a kind Blue does not analyse, or damaged. Newest log is the time written in the log.`),
+      s.types.filter(t => t.sample).map(t => fold(`sample-${t.source}`, `Last ${SOURCE[t.source] || t.source} line not used`, h("pre", null, t.sample)))),
+  ];
+}
+
+const DID = { block_ip: "block address", disable_user: "disable account", isolate_host: "isolate host" };
+const UNDID = { block_ip: "unblocked address", disable_user: "enabled account", isolate_host: "reconnected host" };
+// [what happened, the reason given]
+function story_of(e) {
+  const what = `${DID[e.intent] || e.intent} ${e.target}`, who = e.analyst, id = (e.incident_id || "").slice(0, 8);
+  switch (e.what) {
+    case "human_decision": return [`${who} ${e.approved ? "approved" : "rejected"}: ${what}`, e.reason];
+    case "human_release": return [`${who} ${UNDID[e.intent] || `undid ${e.intent} for`} ${e.target}`, e.reason];
+    case "device_change": return [`${who} sent a change to the real machine ${e.device}: ${what}, ${e.minutes} minutes`];
+    case "device_failed": return [`The change on ${e.device} was not confirmed: ${what}`, e.error];
+    case "device_ended": return [`Ended on ${e.device}: ${what}`, e.reason];
+    case "device_check_failed": return ["Checking the real machines failed", e.error];
+    case "gate": return [e.status === "pending_approval" ? `Blue asked for a decision: ${what}` : e.status === "refused" ? `The safety gate refused: ${what}` : `Blue acted without a person${e.status === "simulated" ? " (simulated)" : ""}: ${what}`, e.reason];
+    case "recovered": return [e.basis === "analyst" ? `${who} marked incident ${id} as recovered` : `Incident ${id} recovered, proven by re-test`, e.reason];
+    case "reopened": return [`Incident ${id} was opened again`, e.reason];
+    case "finding_received": return [`Red sent finding ${e.finding_id} on ${e.target}`];
+    case "patch_approved": return [`${who} approved a virtual patch for ${e.finding_id}`, e.reason];
+    case "patch_result": return [e.step === "remove" ? `${who || "Someone"} removed the patch for ${e.finding_id}` : `Patch for ${e.finding_id}: ${(PATCH[e.status] || [e.status])[0].toLowerCase()}`, e.step === "remove" ? e.analyst_reason : e.reason];
+    case "export_failed": return [`Incident ${id} could not be sent to GRC and was kept locally`, e.error];
+    case "ai_summary": return [`${who} asked for an AI summary of incident ${id}`, `Sent to ${e.sent_to || "the local model"}. Result: ${e.result}`];
+    default: return [e.what];
+  }
+}
+
+// Decisions name the action, not the incident. Link only when a single incident can be meant.
+function incident_of(e) {
+  const able = e.finding_id ? findings.filter(f => f.finding.finding_id === e.finding_id).map(f => f.finding.finding_id) :
+    incidents.filter(i => e.incident_id ? i.incident_id === e.incident_id : i.actions.some(a => a.intent === e.intent && a.target === e.target)).map(i => i.incident_id);
+  return able.length === 1 ? able[0] : null;
+}
+
+function activity(a) {
+  return [h("section", null,
+    h("p", null, tag(a.intact ? ["No entry has been altered.", "good"] : ["The log has been altered. Do not rely on it.", "bad"]), h("span", { className: "soft" }, ` Each entry carries a fingerprint of the one before it. This cannot show that the newest entries were deleted.`)),
+    h("p", { className: "soft" }, a.matching ? `Showing ${amount(a.entries.length)} of ${amount(a.matching)}, newest first. ${amount(a.total)} entries in the whole log.` : a.total ? "Nothing matches." : "Nothing has been recorded yet."),
+    a.entries.length ? h("ul", { className: "log" }, a.entries.map(e => {
+      const [text, reason] = story_of(e), to = incident_of(e), { n, ...record } = e;
+      return h("li", null, h("span", { className: "soft" }, when(e.at)), h("div", null, h("p", null, h("strong", null, text)), reason ? h("p", null, reason) : null,
+        to ? h("p", null, h("a", { id: `to-${n}`, href: `#${to}` }, e.finding_id ? "Open the finding" : "Open the incident")) : null,
+        fold(`entry-${n}`, `Entry ${n}, as recorded`, h("pre", null, JSON.stringify(record, null, 2)))));
+    })) : null,
+    a.entries.length < a.matching && wanted < 1000 ? h("button", { id: "older", type: "button", onclick: () => { wanted = Math.min(1000, wanted + 100); load(); } }, "Show older") : null)];
+}
+
+const silence = d => d.last_seen == null ? null : Math.max(0, Date.now() / 1000 - d.last_seen);
+function feedState() {
+  if (!devices.length) return ["No device is registered to send logs directly.", ""];
+  const quiet = devices.filter(d => silence(d) == null || silence(d) > QUIET).length;
+  return quiet ? [`${quiet} of ${plural(devices.length, "device")} not heard in the last 10 minutes.`, "warn"] : [`All ${devices.length} devices were heard in the last 10 minutes.`, "good"];
 }
 
 function ranked(heading, column, keys, name) {
@@ -290,7 +378,7 @@ function feeds() {
   return h("section", null, h("h3", null, "Devices sending logs"), devices.length ? h("div", { className: "scroll" }, h("table", null,
     h("thead", null, h("tr", null, ["Device", "Type", "Last heard"].map(x => h("th", null, x)), ["Lines received", "Lines lost"].map(x => h("th", { className: "n" }, x)))),
     h("tbody", null, devices.map(d => {
-      const quiet = d.last_seen == null ? null : Math.max(0, Date.now() / 1000 - d.last_seen), lost = d.dropped + d.failed + d.too_long;
+      const quiet = silence(d), lost = d.dropped + d.failed + d.too_long;
       return h("tr", null, h("td", null, d.address), h("td", null, SOURCE[d.source] || d.source),
         h("td", null, tag(quiet == null ? ["Never heard", "warn"] : quiet > QUIET ? [`Quiet for ${lasting(quiet)}`, "warn"] : ["In the last 10 minutes", "good"])),
         h("td", { className: "n" }, d.received.toLocaleString("en")), h("td", { className: "n" }, tag([lost.toLocaleString("en"), lost ? "bad" : ""])));
@@ -486,6 +574,12 @@ $("signin").onsubmit = e => {
   problem(""); refresh();
 };
 $("search").oninput = draw;
+$("find").oninput = () => { wanted = 100; load(); };
+for (const who of ["people", "all"]) $(`who-${who}`).onclick = () => {
+  people = who === "people"; wanted = 100;
+  $("who-people").setAttribute("aria-pressed", people); $("who-all").setAttribute("aria-pressed", !people);
+  load();
+};
 $("signout").onclick = () => { problem(""); signOut(); };
 window.onhashchange = () => { if (!$("menu").hidden) go(); };
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);

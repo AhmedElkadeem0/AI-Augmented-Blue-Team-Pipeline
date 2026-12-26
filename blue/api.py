@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Event, Lock, Thread
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
@@ -116,6 +116,21 @@ def events(batch: Batch):
 def syslog_status():
     """Which devices send logs, and when each was last heard. A silent device may be broken or switched off by an attacker."""
     return state["syslog"].status() if state["syslog"] else {"devices": []}
+
+
+@app.get("/api/v1/sources", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def sources():
+    """What arrives, by kind of log and by machine."""
+    with lock:
+        return state["pipeline"].sources()
+
+
+@app.get("/api/v1/activity", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def activity(find: str = Query("", max_length=200), people: bool = False, limit: int = Query(100, ge=1, le=1000)):
+    """The audit log, newest first. Read only: nothing can change or delete an entry here."""
+    with lock:
+        audit = state["pipeline"].audit
+        return audit.read(find, people, limit) | {"intact": audit.verify()}
 
 
 @app.get("/api/v1/quality", dependencies=[needs("BLUE_ANALYST_TOKEN")])

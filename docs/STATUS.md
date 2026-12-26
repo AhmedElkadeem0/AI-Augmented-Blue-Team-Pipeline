@@ -10,7 +10,7 @@
 | M07-02 human approval, M07-03 self-DoS guard | Done |
 | M07-04 virtual patch re-test | Done in the lab, with mock findings: replay, patch, re-test, MTTR. Not tried with Red's real output. JSON only, no SARIF yet |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
-| M01-06 analyst workspace | Done: overview page (open decisions, median times, techniques, targeted machines, log devices), list with search, attack timeline, score and reasons, commands shown before approval, approve, reject and undo. Tested in Chromium, light, dark and phone width. Decision history is only in the audit log |
+| M01-06 analyst workspace | Done: overview page (open decisions, median times, techniques, targeted machines), log sources with blind spots, activity history from the audit log, list with search, attack timeline, score and reasons, commands shown before approval, approve, reject and undo. Tested in Chromium, light, dark and phone width. The activity history has no export |
 | E02-01 concept drift | Partly solved: slow campaigns are now flagged for a person, down to a speed limit (see below) |
 
 ## Real data processed so far
@@ -31,7 +31,7 @@
 ## Known limits
 
 - **Syslog.** Tried for real only with rsyslog on the lab VM. The FortiGate, Cisco and Windows wrappings follow the vendors' documented formats but no such device has sent any. There is no encryption or login: on UDP anyone on the network can fake a
-  registered address and invent or flood logs, so use a separate management network. Lines waiting in memory are lost if Blue crashes. A silent device is marked on the Overview page after 10 minutes, but raises no alarm. Cisco times without a zone are read as UTC.
+  registered address and invent or flood logs, so use a separate management network. Lines waiting in memory are lost if Blue crashes. A silent device is marked on the Overview and Log sources pages after 10 minutes, but raises no alarm. Cisco times without a zone are read as UTC.
   20,000 DNS lines sent at once were analysed in 11 s; other mixes were not measured. rsyslog may merge repeated lines ("message repeated 2 times"), which Blue does not count.
 
 - **All accuracy figures come from synthetic logs** made by `blue/simulate.py`. The real Linux captures above are too few to measure

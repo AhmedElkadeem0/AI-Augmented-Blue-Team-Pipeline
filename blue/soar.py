@@ -124,6 +124,19 @@ class Audit:
         body = {k: v for k, v in entry.items() if k != "hash"}
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
 
+    def read(self, find="", people=False, limit=100):
+        """The newest entries first, with their line numbers. `people` leaves out what Blue did by itself."""
+        lines, words, found, total = self.path.read_text().splitlines() if self.path.exists() else [], find.lower().split(), [], 0
+        for n in range(len(lines), 0, -1):
+            entry = json.loads(lines[n - 1])
+            text = " ".join(str(v) for k, v in entry.items() if k not in ("hash", "previous")).lower()
+            if people and entry.get("analyst") in (None, "re-test") or not all(w in text for w in words):
+                continue
+            total += 1
+            if len(found) < limit:
+                found.append({"n": n, **entry})
+        return {"entries": found, "matching": total, "total": len(lines)}
+
     def verify(self):
         previous = "0" * 64
         for line in self.path.read_text().splitlines() if self.path.exists() else []:
