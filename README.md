@@ -117,7 +117,7 @@ pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures
 lab/install_responder.sh             # once: a restricted account on the lab VM; --remove takes it off again
 python3 -m lab.contain_demo          # attack, detect, approve, prove, undo: about two minutes
 export BLUE_ANALYST_TOKEN=... BLUE_INGEST_TOKEN=...
-python3 -m lab.contain_demo --serve  # the same attack, but you decide on the analyst screen
+python3 -m lab.contain_demo --serve  # the same attack, but you decide on the analyst screen (add --port 8498 if 8411 is taken)
 ```
 
 For the normal service, set `BLUE_RESPONDERS=recon-db=192.168.56.20` and give that asset the same address in `data/assets.json`. Run Blue without Docker for this: its image has no SSH client.

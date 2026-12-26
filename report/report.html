@@ -89,7 +89,7 @@ On Windows a block rule beats every allow rule, so isolation leaves the SIEM's a
 <tr><td>Tier 3–4 target, malicious, score of at least 0.9, evidence attached</td><td>Automatic, simulated devices only</td></tr>
 <tr><td>Tier 1–2 or unknown target, uncertain result, disabling an account, isolating a host, or any real machine</td><td>A person decides</td></tr>
 <tr><td>Domain controller, gateway, DNS, SIEM, GRC server, or an address outside the lab</td><td>Refused, even if a person approves</td></tr></table>
-<p>The explanation, the evidence and the reason the gate stopped are shown next to the Approve button (Figure 3).</p>
+<p>The attack timeline, the reason the gate stopped and the exact commands are shown next to the Approve button (Figure 3).</p>
 
 <h3>D. Testing and integration</h3>
 <p><b>Simulation.</b> Synthetic scenarios cover spraying, Kerberoasting, ARP poisoning, DNS tunnelling, and Linux persistence and privilege escalation. Live attacks on the lab VM and a vulnerable web app test the response side. <b>Evasion</b> is covered in Section 5. <b>Virtual patches</b> are claims that need proof: Red's exploit must work before
@@ -116,7 +116,7 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 
 <h2>5. Explainability and measured detection</h2>
 <p>Every alert states which rule matched, how much each measured value raised or lowered the score, and the raw log lines. An example from the network scenario:</p>
-<pre>Rule T1557.002: switch rejected 12 forged ARP packets. Model: 4.35 mean entropy of the leftmost DNS label (bits/char) raised the score; 40 mean length of the leftmost DNS label raised the score; 12 invalid ARP packets raised the score.</pre>
+<pre>Rule T1557.002: switch rejected 12 forged ARP packets. Model: 12 invalid ARP packets raised the score; 4.35 mean entropy of the leftmost DNS label (bits/char) raised the score; 40 mean length of the leftmost DNS label raised the score; 0 failed logons lowered the score.</pre>
 <h3>Confusion matrix</h3>
 <table><tr><th>1,200 synthetic windows, 600 malicious</th><th class=n>TP</th><th class=n>TN</th><th class=n>FP</th><th class=n>FN</th><th class=n>Precision</th><th class=n>Recall</th><th class=n>F1</th><th class=n>Accuracy</th></tr>{{MATRIX}}</table>
 <p>The first four rows give each case its own window. The last two start each case at a random moment, which is closer to real life. "Malicious or uncertain" counts everything a person would see. The generator and the detector have the same authors, so these figures show that the design works, not how it would perform on a real network.</p>
@@ -138,36 +138,37 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 <tr><td>Network</td><td>ARP poisoning (T1557.002), then DNS tunnelling (T1071.004). <i>Malicious.</i></td><td>8 s</td><td>Block waits for a person: Tier 2 target</td></tr>
 <tr><td>Windows / AD</td><td>Spraying (T1110.003), then Kerberoasting (T1558.003). <i>Malicious.</i></td><td>35 s</td><td>Block and account disable wait: Tier 1 target</td></tr>
 <tr><td>Linux</td><td>Guessing (T1110.001), root shell through sudo (T1548.003), then cron persistence (T1053.003). <i>Malicious.</i></td><td>60 s</td><td>Source blocked automatically (simulated); isolation waits</td></tr>
-<tr><td>Linux, live VM</td><td>Real SSH guessing, logon and cron file from a separate lab address. <i>Malicious.</i></td><td>3 s</td><td>Real block and isolation after approval</td></tr>
+<tr><td>Linux, live VM</td><td>Real SSH guessing, logon and cron file from a separate lab address. <i>Malicious.</i></td><td>7 s</td><td>Real block and isolation after approval</td></tr>
 <tr><td>Linux, live VM</td><td>Real guessing, logon, root shell through <code>sudo find</code>, setuid file and sudo rule file (T1548.001, T1548.003). <i>Malicious,</i> score 0.98, or 0.89 when hidden behind ordinary sudo work. That work alone raised nothing.</td><td>–</td><td>Block and isolation proposed; not carried out in this test</td></tr></table>
 <p class="soft">The first three use synthetic logs, so their detection times are in log time.</p>
-<div class="two"><div><h3>Record for GRC (live incident, shortened)</h3><pre>{"incident_id": "7f3dcff6-62e7-4ff1-…",
+<div class="two"><div><h3>Record for GRC (live incident, shortened)</h3><pre>{"incident_id": "57bda7ea-7dfe-4797-…",
  "exercise_run_id": null,
  "target_asset": "recon-db",
  "mitre_technique_id": "T1053.003",
- "mttd_sec": 2.569, "mttc_sec": 8.8596,
+ "mttd_sec": 7.251, "mttc_sec": 3.8898,
  "mttr_sec": null,
  "containment_action":
    "isolate_host:recon-db=released;
     block_ip:192.168.56.66=released",
  "residual_status": "open",
- "confidence": 0.988,
+ "confidence": 0.994,
  "execution_mode": "enforced"}</pre></div>
 <div><h3>Virtual patch re-test (mock Red findings)</h3><table><tr><th>Finding</th><th>Before</th><th>After</th></tr>
 <tr><td>SQL injection (CWE-89)</td><td>Exploit works</td><td>Exploit and 3 disguises blocked, normal request works</td></tr>
 <tr><td>XSS (CWE-79)</td><td>Exploit works</td><td>Exploit and 2 disguises blocked, normal request works</td></tr>
 <tr><td>IDOR (CWE-639)</td><td>–</td><td>Not patchable by a WAF: needs a code fix</td></tr></table>
 <p>The record is shown after the undo, so the incident is open again. With no GRC service connected, it was kept locally.</p></div></div>
-<figure style="width:74%"><img src="img/alert.png" alt="Analyst screen with an incident, the proposed block, and the explanation"><figcaption>Figure 3. Analyst screen: the list of incidents, the reason a person is needed, and the explanation with measured values.</figcaption></figure>
+<figure style="width:74%"><img src="img/alert.png" alt="Decision page: attack timeline on the left, proposed isolation with its exact command and the Approve button on the right"><figcaption>Figure 3. The decision page during the live attack. Left: each stage with its technique and log lines. Right: why a person is needed and the exact command that approval will run. The measured values and their effect on the score are further down the page, not shown here.</figcaption></figure>
+<p>The screen has four more pages: an overview (Figure 4), the measured detection quality with its misses, the log sources with machines that send nothing, and the history of who decided what, read from the audit log.</p>
+<figure style="width:74%"><img src="img/overview.png" alt="Overview page with open decisions and median times"><figcaption>Figure 4. The overview: what needs a decision first, and how fast Blue is. Synthetic demo data.</figcaption></figure>
 
 <h3>Real containment, before and after</h3>
 <table><tr><th>Check on the live VM</th><th>Before</th><th>Block</th><th>Undo</th></tr>
 <tr><td>Attacker opens a connection</td><td>Works</td><td>Fails</td><td>Works</td></tr><tr><td>Attacker's open session</td><td>Alive</td><td>Dies</td><td>–</td></tr><tr><td>Blue reaches the VM</td><td>Works</td><td>Works</td><td>Works</td></tr></table>
-<p>The demo passed all 15 of its checks. Blocks took effect 0.6 to 1.0 seconds after approval. A one-minute isolation cut traffic both ways and ended without any command from Blue.</p>
-<p>In Figure 4 a test script pressed Approve, so the 9 seconds to contain is not a human reaction time. The VM's clock ran about 50 seconds ahead of Blue's, which is why the detection time looks later than the confirmation.</p>
-<figure style="width:70%"><img src="img/contained.png" alt="Incident contained on the real machine"><figcaption>Figure 4. The machine confirmed both actions and counted the packets it stopped.</figcaption></figure>
-
-<figure style="width:60%"><img src="img/summary.png" alt="AI summary and next steps on an incident"><figcaption>Figure 5. A summary from the local model, marked as AI-written, above next steps from our own notes and the raw evidence.</figcaption></figure>
+<p>The demo passed all 15 of its checks. Blocks took effect 0.6 to 1.3 seconds after approval. A one-minute isolation cut traffic both ways and ended without any command from Blue.</p>
+<p>A test script pressed Approve, so the 3.9 seconds to contain in the GRC record is not a human reaction time. The VM's clock ran about 85 seconds ahead of Blue's, which is why the detection time in Figure 3 is later than the confirmation in Figure 5. The time to detect uses the VM's clock only, so it is not affected.</p>
+<div class="two"><figure><img src="img/contained.png" alt="Isolation and block in force on the real machine"><figcaption>Figure 5. The machine confirmed both actions and counted the packets it stopped.</figcaption></figure>
+<div><figure><img src="img/summary.png" alt="AI summary and next steps on an incident"><figcaption>Figure 6. A summary from the local model, marked as AI-written, above next steps from our own notes.</figcaption></figure></div></div>
 
 <h2>7. Limits</h2>
 <ul><li><b>Data.</b> Accuracy is measured on synthetic logs only. Real logs came from one Linux VM and Suricata. No real Windows, FortiGate or Cisco logs were available.</li>

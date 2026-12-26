@@ -2,7 +2,7 @@
 
 The attacker is a throwaway container with its own address on the isolated lab network. It guesses SSH passwords, logs on and
 writes a harmless cron file. Needs the lab VM, Docker and lab/install_responder.sh. With --serve the attack is followed by the
-analyst screen on port 8411, where a person decides; the attacker's connection is printed every few seconds.
+analyst screen on port 8411 (or --port), where a person decides; the attacker's connection is printed every few seconds.
 """
 import argparse
 import os
@@ -87,7 +87,9 @@ def report(what, ok):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true")
-    serve = parser.parse_args().serve
+    parser.add_argument("--port", type=int, default=8411, help="for --serve, if 8411 is taken")
+    options = parser.parse_args()
+    serve = options.serve
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))      # so that cleaning up also happens when the program is stopped
     os.environ["BLUE_RESPONDERS"] = f"recon-db={VM}"
     # The lab VM plays the recon-db role, as in lab.collect.
@@ -112,7 +114,7 @@ def main():
                 print(f"  proposed: {a.intent} {a.target}: {a.status} on {a.device}")
             good.append(report("nothing real happens before a person decides", {a.status for a in incident["actions"]} == {"pending_approval"} and attacker.reaches()))
             if serve:
-                return screen(p, attacker)
+                return screen(p, attacker, options.port)
             which = lambda intent: next(n for n, a in enumerate(incident["actions"]) if a.intent == intent and a.status in ("pending_approval", "enforced"))
 
             print("Approve: block the attacker for 5 minutes", flush=True)
@@ -152,7 +154,7 @@ def main():
     raise SystemExit(not all(good))
 
 
-def screen(p, attacker):
+def screen(p, attacker, port):
     import threading
     import uvicorn
     from blue import api
@@ -167,8 +169,8 @@ def screen(p, attacker):
             last = now
             time.sleep(2)
     threading.Thread(target=watch, daemon=True).start()
-    print("Analyst screen: http://127.0.0.1:8411   Ctrl+C stops and cleans up", flush=True)
-    uvicorn.run(api.app, host="127.0.0.1", port=8411, log_level="warning")
+    print(f"Analyst screen: http://127.0.0.1:{port}   Ctrl+C stops and cleans up", flush=True)
+    uvicorn.run(api.app, host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":
