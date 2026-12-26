@@ -78,7 +78,26 @@ def cisco(line):
     return base | dict(src_ip=d[1], dst_ip=d[2], kind="net_deny")
 
 
-WINDOWS = {4624: "auth_ok", 4625: "auth_fail", 4769: "kerberos_tgs", 4688: "process_start"}
+SECURITY, SYSMON, SERVICES = "Microsoft-Windows-Security-Auditing", "Microsoft-Windows-Sysmon", "Service Control Manager"
+# Event IDs repeat between providers, so both are needed. Sysmon IDs need Sysmon; 4688 needs command-line auditing switched on.
+WINDOWS = {(SECURITY, 4624): "auth_ok", (SECURITY, 4625): "auth_fail", (SECURITY, 4769): "kerberos_tgs",
+           (SECURITY, 4688): "process_start", (SYSMON, 1): "process_start",
+           (SECURITY, 4657): "registry_run", (SYSMON, 13): "registry_run",
+           (SYSMON, 19): "wmi_persist", (SYSMON, 20): "wmi_persist", (SYSMON, 21): "wmi_persist",
+           (SECURITY, 4698): "task_create", (SECURITY, 4697): "service_install", (SERVICES, 7045): "service_install"}
+# Changes that let code run again later. All are also made by honest administrators and installers.
+PERSISTENCE = {"cron_write": ("T1053.003", "cron"), "systemd_write": ("T1543.002", "a systemd unit"), "registry_run": ("T1547.001", "a Registry autostart key"),
+               "wmi_persist": ("T1546.003", "a WMI event subscription"), "task_create": ("T1053.005", "a scheduled task"), "service_install": ("T1543.003", "a Windows service")}
+AUTOSTART = re.compile(r"\\currentversion\\(run|runonce|policies\\explorer\\run)(\\|$)|\\winlogon(\\(shell|userinit))?$|\\image file execution options\\", re.I)
+# Command lines with few honest uses, each with its technique. Compared after removing ^ and quotes, which cmd.exe ignores.
+COMMANDS = [(technique, re.compile(pattern, re.I)) for technique, pattern in (
+    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b.*\s[-/]e(c|n|nc|nco\w*)?\s+[a-z0-9+/=]{16,}"),
+    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b.*(downloadstring|downloadfile|invoke-expression|\biex\b)"),
+    ("T1003.001", r"comsvcs(\.dll)?\W+(minidump|#\+?24)|\blsass\b.*\.dmp|procdump.*\blsass\b"),
+    ("T1490", r"\bvssadmin(\.exe)?\s+delete\s+shadows|\bwmic(\.exe)?\s+shadowcopy\s+delete|\bbcdedit\b.*recoveryenabled\s+no"),
+    ("T1047", r"\bwmic(\.exe)?\b.*\bprocess\s+call\s+create"),
+    ("T1105", r"\bcertutil(\.exe)?\b.*[-/]urlcache|\bbitsadmin(\.exe)?\b.*/transfer"),
+    ("T1136.001", r"\bnet1?(\.exe)?\s+user\b.*\s/add\b"))]
 
 
 WINEVENT_NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
@@ -92,38 +111,61 @@ def windows(line):
         e = ET.fromstring(line)
         system = e.find(f"{WINEVENT_NS}System")
         when = system.find(f"{WINEVENT_NS}TimeCreated").get("SystemTime")
+        provider = system.find(f"{WINEVENT_NS}Provider")
         return windows_event(int(system.findtext(f"{WINEVENT_NS}EventID")), system.findtext(f"{WINEVENT_NS}Computer"), when,
-                             {d.get("Name"): (d.text or "") for d in e.findall(f"{WINEVENT_NS}EventData/{WINEVENT_NS}Data")})
+                             {d.get("Name"): (d.text or "") for d in e.findall(f"{WINEVENT_NS}EventData/{WINEVENT_NS}Data")},
+                             SECURITY if provider is None else provider.get("Name"))
     e = json.loads(line)
-    return windows_event(int(e["EventID"]), e["Computer"], e["TimeCreated"], e["EventData"])
+    return windows_event(int(e["EventID"]), e["Computer"], e["TimeCreated"], e["EventData"], e.get("Provider", SECURITY))
 
 
-def windows_event(event_id, computer, when, data):
-    user = (data.get("TargetUserName") if event_id != 4688 else data.get("SubjectUserName")) or ""
+def windows_event(event_id, computer, when, data, provider):
+    kind = WINDOWS[provider, event_id]
+    who = "User" if provider == SYSMON else "TargetUserName" if kind in ("auth_ok", "auth_fail", "kerberos_tgs") else "SubjectUserName"
+    user = (data.get(who) or "").split("\\")[-1]
     ip = (data.get("IpAddress") or "").removeprefix("::ffff:")
     # Windows stamps 100-ns precision (7+ fractional digits); fromisoformat wants at most 6.
     moment = datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", when))
-    attrs = {}
-    if event_id == 4769:
+    attrs, hint = {}, PERSISTENCE.get(kind, (None,))[0]
+    if kind == "process_start":
+        command = data.get("CommandLine") or ""
+        plain = re.sub(r"[\^\"']", "", command)
+        attrs, hint = {"command": command[:2000]}, next((t for t, p in COMMANDS if p.search(plain)), None)
+    elif kind == "registry_run":
+        key = data.get("TargetObject") or f"{data['ObjectName']}\\{data.get('ObjectValueName', '')}"
+        attrs = {"key": key, "value": (data.get("Details") or data.get("NewValue") or "")[:2000]}
+        if not AUTOSTART.search(key):
+            kind, hint = "registry_other", None
+    elif kind in ("wmi_persist", "task_create", "service_install"):
+        attrs = {"name": data.get("Name") or data.get("TaskName") or data.get("ServiceName") or data.get("Consumer") or "",
+                 "value": (data.get("Destination") or data.get("Query") or data.get("TaskContent") or data.get("ServiceFileName") or data.get("ImagePath") or "")[:2000]}
+    elif kind == "kerberos_tgs":
         attrs = {"spn": data["ServiceName"], "rc4": data["TicketEncryptionType"].lower() == "0x17"}
     return dict(when=moment, src_ip=ip if ip not in ("", "-") else None,
                 host_id=computer.split(".")[0].lower(), user=user.split("@")[0].lower() or None,
-                process=data.get("NewProcessName"), kind=WINDOWS[event_id], attrs=attrs)
+                process=data.get("NewProcessName") or data.get("Image") or data.get("ProcessName"), kind=kind, hint=hint, attrs=attrs)
 
 
 SYSLOG = re.compile(r"^(\S+) (\S+) (\w+)(?:\[\d+\])?: (.*)$")
 SSH = re.compile(r"^(Failed|Accepted) \w+ for (?:invalid user )?(\S+) from ([\d.]+)")
 SUDO = re.compile(r"^\s*(\S+) : .*COMMAND=(.*)$")
-AUDIT = re.compile(r"msg=audit\((\d+\.\d+):\d+\)")
+AUDIT = re.compile(r"msg=audit\(((\d+\.\d+):\d+)\)")
+AUDIT_KEYS = {"cron_persist": "cron_write", "systemd_persist": "systemd_write", "outbound": "connect"}
 
 
 def linux(line):
     if "msg=audit(" in line:
-        f = fields(line)
-        persist = f.get("key") == "cron_persist"
-        return dict(when=datetime.fromtimestamp(float(AUDIT.search(line)[1]), timezone.utc), host_id=f["node"],
-                    user=f.get("AUID"), process=f.get("comm"), kind="cron_write" if persist else "audit_other",
-                    hint="T1053.003" if persist else None)
+        f, stamp = fields(line), AUDIT.search(line)
+        base = dict(when=datetime.fromtimestamp(float(stamp[2]), timezone.utc), host_id=f["node"])
+        if f.get("type") == "SOCKADDR":      # the address half of a connect call; attribute_actors joins the two halves
+            if f.get("saddr_fam") != "inet":
+                raise ValueError("not an IPv4 address")
+            return base | dict(dst_ip=f["laddr"], kind="connect_address", attrs={"audit_id": stamp[1], "port": int(f["lport"])})
+        kind = AUDIT_KEYS.get(f.get("key"), "audit_other") if f.get("type") == "SYSCALL" else "audit_other"
+        if kind in PERSISTENCE and f.get("SYSCALL", "").startswith("unlink"):
+            kind = "audit_other"             # removing a job is not persistence
+        return base | dict(user=f.get("AUID"), process=f.get("comm"), kind=kind, hint=PERSISTENCE.get(kind, (None,))[0],
+                           attrs={"audit_id": stamp[1]} if kind == "connect" else {})
     m = SYSLOG.match(line)
     base = dict(when=datetime.fromisoformat(m[1]), host_id=m[2].split(".")[0], process=m[3])
     if m[3] == "sudo":
@@ -179,6 +221,10 @@ def attribute_actors(events):
     the address that opened the user's most recent session on that host."""
     sessions = {}
     ordered = sorted(events, key=lambda e: e.ts)
+    calls = {(e.host_id, e.attrs["audit_id"]): e for e in ordered if e.kind == "connect"}
+    for e in ordered:
+        if e.kind == "connect_address" and (call := calls.get((e.host_id, e.attrs["audit_id"]))):
+            call.dst_ip, call.attrs["port"], e.user = e.dst_ip, e.attrs["port"], call.user
     for e in ordered:
         if e.kind == "auth_ok" and e.src_ip:
             sessions[e.host_id, e.user] = e.src_ip

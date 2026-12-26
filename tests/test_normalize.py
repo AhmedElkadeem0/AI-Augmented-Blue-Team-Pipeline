@@ -76,11 +76,11 @@ class Normalize(unittest.TestCase):
         e = normalize("linux", line)
         self.assertEqual((e.kind, e.user, e.process), ("cron_write", "labadmin", "tee"))
 
-    REAL_WIN = "/var/lib/purpleledger/datasets/auth-v4/dataset/heldout-windows-security.xml"
+    WIN_XML = "/var/lib/purpleledger/datasets/auth-v4/dataset/heldout-windows-security.xml"
 
-    @unittest.skipUnless(__import__("os").path.exists(REAL_WIN), "real Windows sample not on this machine")
-    def test_real_windows_event_xml(self):
-        raws = [l.strip() for l in open(self.REAL_WIN, encoding="utf-8", errors="replace") if l.strip().startswith("<Event")]
+    @unittest.skipUnless(__import__("os").path.exists(WIN_XML), "Windows XML sample not on this machine")
+    def test_windows_event_xml_sample(self):      # synthetic events in the real layout
+        raws = [l.strip() for l in open(self.WIN_XML, encoding="utf-8", errors="replace") if l.strip().startswith("<Event")]
         events = [normalize("windows", r) for r in raws]
         self.assertEqual(len(events), 2377)
         kinds = collections.Counter(e.kind for e in events)

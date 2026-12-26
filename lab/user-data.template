@@ -32,6 +32,8 @@ autoinstall:
       -w /etc/cron.hourly -p wa -k cron_persist
       -w /etc/cron.daily -p wa -k cron_persist
       -w /var/spool/cron -p wa -k cron_persist
+      -w /etc/systemd/system -p wa -k systemd_persist
+      -a always,exit -F arch=b64 -S connect -F saddr_fam=2 -F auid>=1000 -F auid!=unset -k outbound
       R
     - sed -i -e 's/^name_format.*/name_format = HOSTNAME/' -e 's/^log_format.*/log_format = ENRICHED/' -e 's/^log_group.*/log_group = adm/' /target/etc/audit/auditd.conf
     - echo '@@VBOX_INSERT_USER_LOGIN@@ ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-lab

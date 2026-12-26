@@ -5,6 +5,7 @@ two thresholds, or a window unlike the training data, is `uncertain`.
 Uncertain results go to a person and can never trigger automatic containment.
 """
 import math
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -12,7 +13,14 @@ import numpy as np
 import shap
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
+from .normalize import PERSISTENCE
+
 WINDOW = 300
+# Shells and raw-socket tools rarely open network connections themselves. A reverse shell does exactly that.
+SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "nc", "ncat", "netcat", "socat", "telnet"}
+# Folders any user can write to. Installed software does not start from here.
+WRITABLE = re.compile(r"\\users\\public\\|\\windows\\temp\\|\\appdata\\local\\temp\\|\\programdata\\[^\\]+\.(exe|dll|bat|ps1|vbs|js)\b|%(temp|tmp|public)%", re.I)
+USUAL_PORTS = {22, 25, 53, 80, 123, 443, 587, 3306, 5432, 6379, 8080, 8443}
 FEATURES = {
     "auth_failures": "failed logons",
     "failed_users": "distinct accounts with failed logons",
@@ -24,13 +32,24 @@ FEATURES = {
     "dns_unique_ratio": "share of DNS names never repeated",
     "arp_invalid": "invalid ARP packets",
     "sudo_commands": "sudo commands",
-    "cron_writes": "writes to cron directories",
+    "persistence_changes": "changes that make code run again later (cron, systemd, Registry, WMI, tasks, services)",
+    "suspicious_commands": "Windows command lines typical of attacks",
+    "odd_outbound": "outbound connections by a shell or to an unusual port",
     "hosts_touched": "distinct hosts logged on to",
 }
 
 
 def entropy(text):
     return -sum(n / len(text) * math.log2(n / len(text)) for n in Counter(text).values()) if text else 0.0
+
+
+def by_shell(e):
+    return e.process in SHELLS
+
+
+def outbound(events):
+    """Connections that left the machine. The address is missing if auditd's second record was lost."""
+    return [e for e in events if e.kind == "connect" and e.dst_ip and not e.dst_ip.startswith("127.")]
 
 
 def extract(events):
@@ -48,7 +67,9 @@ def extract(events):
         len({e.attrs["spn"] for e in of("kerberos_tgs") if e.attrs["rc4"]}),
         len(names), mean([entropy(x) for x in labels]), mean([len(x) for x in labels]),
         len(set(names)) / len(names) if names else 0.0,
-        sum(e.attrs["count"] for e in of("arp_invalid")), len(of("sudo")), len(of("cron_write")),
+        sum(e.attrs["count"] for e in of("arp_invalid")), len(of("sudo")),
+        sum(e.kind in PERSISTENCE for e in events), sum(bool(e.mitre_hint) for e in of("process_start")),
+        sum(by_shell(e) or e.attrs["port"] not in USUAL_PORTS for e in outbound(events)),
         len({e.host_id for e in of("auth_ok") + fails})))))
 
 
@@ -73,11 +94,22 @@ def rules(events):
     arp = [e for e in events if e.kind == "arp_invalid"]
     if sum(e.attrs["count"] for e in arp) >= 5:
         hits.append(("T1557.002", f"switch rejected {sum(e.attrs['count'] for e in arp)} forged ARP packets", arp))
-    cron = [e for e in events if e.kind == "cron_write"]
     remote = [e for e in events if e.kind == "auth_ok" and e.src_ip]
-    if cron and remote and fails:
-        hits.append(("T1053.003", "cron was modified in a remote session that followed failed logons",
-                     fails[-1:] + remote + [e for e in events if e.kind == "sudo"] + cron))
+    for kind, (technique, name) in PERSISTENCE.items():
+        changes = [e for e in events if e.kind == kind]
+        if changes and remote and fails:
+            hits.append((technique, f"{name} was modified in a remote session that followed failed logons",
+                         fails[-1:] + remote + [e for e in events if e.kind == "sudo"] + changes))
+        elif changes and kind == "wmi_persist":
+            hits.append((technique, "a WMI event subscription was created, which honest software seldom does", changes))
+        elif planted := [e for e in changes if WRITABLE.search(e.attrs.get("value", ""))]:
+            hits.append((technique, f"{name} starts a program from a folder that any user can write to", planted))
+    for technique in dict.fromkeys(e.mitre_hint for e in events if e.kind == "process_start" and e.mitre_hint):
+        same = [e for e in events if e.kind == "process_start" and e.mitre_hint == technique]
+        hits.append((technique, f"a command line typical of an attack was run {len(same)} time(s)", same))
+    shells = [e for e in outbound(events) if by_shell(e)]
+    if shells:
+        hits.append(("T1059.004", f"{shells[0].process} itself opened a network connection to {shells[0].dst_ip} port {shells[0].attrs['port']}", shells))
     ids = [e for e in events if e.kind == "ids_alert" and e.attrs["severity"] <= 2]
     for name in dict.fromkeys(e.attrs["signature"] for e in ids):
         same = [e for e in ids if e.attrs["signature"] == name]
@@ -88,7 +120,13 @@ def rules(events):
 # Technique suggested by the feature that contributed most to an ML-only alert.
 HINT = {"auth_failures": "T1110.003", "failed_users": "T1110.003", "rc4_spns": "T1558.003", "arp_invalid": "T1557.002",
         "dns_queries": "T1071.004", "dns_entropy": "T1071.004", "dns_label_len": "T1071.004",
-        "dns_unique_ratio": "T1071.004", "cron_writes": "T1053.003", "sudo_commands": "T1548.003"}
+        "dns_unique_ratio": "T1071.004", "odd_outbound": "T1059.004", "sudo_commands": "T1548.003"}
+
+
+def hint(feature, events):
+    """Persistence and commands cover several techniques, so the event itself says which one."""
+    kinds = {"persistence_changes": PERSISTENCE, "suspicious_commands": {"process_start"}}.get(feature)
+    return next((e.mitre_hint for e in events if e.kind in kinds and e.mitre_hint), None) if kinds else HINT.get(feature)
 
 
 @dataclass
@@ -114,14 +152,13 @@ class Detector:
         self.explainer = shap.TreeExplainer(self.forest)
         return self
 
-    def tune(self, X, y, max_fpr=0.02):
-        """On validation data only: the lowest alert threshold whose false-positive rate is within budget."""
-        scores, y = self.score(X), np.asarray(y)
-        for t in np.arange(0.05, 1, 0.01):
-            if (scores[y == 0] >= t).mean() <= max_fpr:
-                break
-        self.high = round(float(t), 2)
-        self.low = round(self.high / 2, 2)
+    def tune(self, X, y, max_fpr=0.005, max_review=0.05):
+        """On validation data only: the lowest thresholds whose false-alarm rates are within budget. `max_fpr` limits
+        benign windows called malicious, `max_review` limits benign windows the score alone sends to a person."""
+        benign = self.score(X)[np.asarray(y) == 0]
+        lowest = lambda budget: next((round(float(t), 2) for t in np.arange(0.05, 1, 0.01) if (benign >= t).mean() <= budget), 0.99)
+        self.high = lowest(max_fpr)
+        self.low = min(lowest(max_review), self.high)
         return self.high
 
     def score(self, X):
@@ -149,7 +186,7 @@ class Detector:
         names = list(FEATURES)
         top = [{"feature": names[i], "meaning": FEATURES[names[i]], "value": round(float(x[i]), 2),
                 "shap": round(float(impact[i]), 3)} for i in np.argsort(-np.abs(impact))[:4] if abs(impact[i]) >= 0.005]
-        suggested = [HINT[t["feature"]] for t in top if t["shap"] >= 0.03 and t["value"] > 0 and t["feature"] in HINT]
+        suggested = [h for t in top if t["shap"] >= 0.03 and t["value"] > 0 and (h := hint(t["feature"], events))]
         if x[names.index("failed_users")] < 3:      # few accounts: guessing, not spraying
             suggested = ["T1110.001" if t == "T1110.003" else t for t in suggested]
         techniques = list(dict.fromkeys([h[0] for h in hits if h[0]] + (suggested if hits else suggested[:1])))

@@ -40,5 +40,89 @@
   "name": "Sudo Abuse",
   "text": "sudo privilege escalation root command linux",
   "next": "Review sudoers rules for the account and the command history."
+ },
+ {
+  "id": "T1543.002",
+  "name": "Systemd Service Persistence",
+  "text": "systemd unit service file written linux persistence",
+  "next": "Compare /etc/systemd/system with a known-good copy; disable and remove the unit."
+ },
+ {
+  "id": "T1543.003",
+  "name": "Windows Service Persistence",
+  "text": "windows service installed 4697 7045 persistence",
+  "next": "Check the service binary and its signer; stop and delete the service if unknown."
+ },
+ {
+  "id": "T1547.001",
+  "name": "Registry Run Key Persistence",
+  "text": "registry run key autostart 4657 windows persistence",
+  "next": "Export the key as evidence, then remove the value and the file it starts."
+ },
+ {
+  "id": "T1546.003",
+  "name": "WMI Event Subscription Persistence",
+  "text": "wmi event filter consumer binding sysmon persistence",
+  "next": "List and remove the filter, consumer and binding in root\\subscription."
+ },
+ {
+  "id": "T1053.005",
+  "name": "Scheduled Task Persistence",
+  "text": "windows scheduled task created 4698 persistence",
+  "next": "Export the task, then delete it and the file it starts."
+ },
+ {
+  "id": "T1059.001",
+  "name": "Malicious PowerShell",
+  "text": "powershell encoded command download",
+  "next": "Decode the command; look for what it downloaded or started."
+ },
+ {
+  "id": "T1059.004",
+  "name": "Reverse Shell",
+  "text": "shell bash netcat outbound connection unix",
+  "next": "Capture the connection and process tree, then end the process."
+ },
+ {
+  "id": "T1047",
+  "name": "WMI Remote Execution",
+  "text": "wmic process call create",
+  "next": "Find the process it started and the account used."
+ },
+ {
+  "id": "T1003.001",
+  "name": "LSASS Credential Dumping",
+  "text": "lsass memory dump comsvcs minidump credentials",
+  "next": "Reset every account that was logged on to the machine."
+ },
+ {
+  "id": "T1490",
+  "name": "Recovery Inhibited",
+  "text": "vssadmin delete shadows backup recovery ransomware",
+  "next": "Treat as possible ransomware: check backups offline now."
+ },
+ {
+  "id": "T1105",
+  "name": "Tool Download",
+  "text": "certutil bitsadmin urlcache transfer download",
+  "next": "Collect the downloaded file and block its source."
+ },
+ {
+  "id": "T1136.001",
+  "name": "Local Account Created",
+  "text": "net user add local account",
+  "next": "Disable the account unless its owner confirms it."
+ },
+ {
+  "id": "T1021",
+  "name": "Lateral Movement",
+  "text": "remote logon machine to machine new connection",
+  "next": "Check each machine on the path, starting from the first."
+ },
+ {
+  "id": "T1021.004",
+  "name": "Lateral Movement over SSH",
+  "text": "ssh logon machine to machine new connection",
+  "next": "Check authorized_keys and shell history on each machine on the path."
  }
 ]

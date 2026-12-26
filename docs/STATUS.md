@@ -2,8 +2,8 @@
 
 | Feature | State |
 |---|---|
-| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows and Linux parsers done. Suricata also read a real log file. Normal activity from a real Ubuntu VM was collected and parsed. `lab/collect.py` pulls Linux and Suricata logs on request |
-| M06-01 rules, M06-02 ML, M06-03 XAI | Done |
+| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd and outbound connections) parsers done. Linux and Suricata also read real logs. No real Windows logs yet |
+| M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. The Windows parts are proven on synthetic logs only |
 | M06-04 triage | Done. The Ollama call is untested against a real model |
 | M06-05 confusion matrix and trade-off | Done on synthetic data |
 | M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated but not sent or checked on devices |
@@ -15,14 +15,29 @@
 
 ## Real data processed so far
 
-- **Linux (live):** normal activity and a real attack chain (failed SSH logins -> successful login -> cron backdoor) captured from the `blue-lab-ubuntu` VM. Detected as T1110.001 + T1053.003, with every evidence line a real log.
-- **Windows (real log file):** 2,377 real Security events (771x 4624, 1,606x 4625) across 190 hosts, from an earlier dataset. The pipeline raised 76 incidents (61 malicious, 15 uncertain); the spraying rule (T1110.003) fired on the source that hit 9 accounts in one five-minute window. All blocks were refused because the sources are outside the lab networks.
-- **Windows (live):** not done. No Windows Server ISO is on this machine and there is too little free RAM to run a domain controller beside the other VMs. To collect live Windows logs: build a DC, then pipe `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625,4769,4688} | %{ $_.ToXml() }` (one event per line) into `lab/collect.py`.
+- **Linux (live), first capture:** normal activity and a real attack chain (failed SSH logins -> successful login -> cron backdoor) from the `blue-lab-ubuntu` VM.
+  The attack is flagged as T1110.001 + T1053.003, now as *uncertain*; before the model was retrained for step 2 it was *malicious*. The normal capture raises nothing (it used to raise one false alarm).
+- **Linux (live), second capture:** failed logins, a systemd unit written, and bash opening connections. Flagged *uncertain* as T1110.001 + T1543.002 + T1059.004.
+- **Windows: none.** Earlier versions of this file called 2,377 Windows events "real". That was wrong: the dataset's own label file says `"synthetic": true`. The events use
+  the real event-XML layout, so they do test the parser, but they come from another generator, not from a network.
+- **Windows (live):** not done. No Windows Server ISO is on this machine and there is too little free RAM to run a domain controller beside the other VMs. To collect live Windows logs: build a DC, then pipe `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625,4657,4688,4697,4698,4769} | %{ $_.ToXml() }` (one event per line) into `lab/collect.py`. Do the same for the Sysmon log and for System event 7045.
 
 ## Known limits
 
-- **All results come from synthetic logs** made by `blue/simulate.py`. They show the pipeline works, not how it
-  would perform on a real network. Real lab logs are needed before quoting these numbers as a finding.
+- **All accuracy figures come from synthetic logs** made by `blue/simulate.py`. The real Linux captures above are too few to measure
+  accuracy. The figures show the pipeline works, not how it would perform on a real network.
+- **Windows and Linux persistence, commands and shells.** On 1,200 synthetic windows: precision 0.998 and recall 0.938 for *malicious*;
+  recall 0.988 with 5.5% false alarms when *uncertain* counts too. The simulator changed, so these do not compare with earlier figures.
+- **`drift_persist` is no longer an unseen test.** It was first missed in 157 of 200 windows. The rule for programs started from a user-writable folder was added after seeing
+  that, so its 200/200 (all *uncertain*) shows the rule works, not that new attacks would be caught.
+- **Missed: `drift_shell`, 0 of 200.** A reverse shell through perl or ruby on port 443 after a valid logon looks like normal traffic. Command matching is by known patterns,
+  so an attacker who rewrites the command can avoid it. The Linux rules see only IPv4 connections made by logged-in users, not by services.
+- **Logon graph.** Found 40/40 synthetic lateral movements and 40/40 of a slower variant (median 0.3 h and 1.0 h), and 0/40 of one slower than its limits. It has not seen
+  a real movement. Every route is new on the first day, so expect false alarms until a day of logons is stored. It needs source addresses that match `data/assets.json` to join the steps.
+- **More false alarms from shared addresses and old passwords.** After retraining, a synthetic day behind one shared address raised an alarm in 21 of 40 runs (13 before), and a device retrying an old password in 9 of 40 (5 before).
+- **The uncertain band is narrow** (0.41 to 0.47), so the model alone rarely says *uncertain*. *Malicious* can therefore mean a score just under 0.5. Automatic blocking still needs 0.9.
+- **Slow guessing against one account, and use of a stolen password, are not detected.** `python3 -m lab.score_auth` shows this on a labelled dataset from another generator.
+  That dataset marks itself not eligible for scoring until its labels are reviewed, so no accuracy is quoted from it.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,
   including held-out variants not used to choose the thresholds. The five-minute windows alone flagged 0/40. Median time to detect was

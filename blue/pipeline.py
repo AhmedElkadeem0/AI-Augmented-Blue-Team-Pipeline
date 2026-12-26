@@ -9,9 +9,9 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import patch, simulate, slow
-from .detect import Detector, extract, rules, windows_of
-from .normalize import ParseError, attribute_actors, iso, normalize
+from . import lateral, patch, simulate, slow
+from .detect import Detector, by_shell, extract, outbound, rules, windows_of
+from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
 from .soar import Action, Audit, Soar
 from .store import Store
 from .triage import brief
@@ -99,13 +99,17 @@ class Pipeline:
         self.events = attribute_actors(self.events + new)
         fresh = {id(e) for e in new}
         touched = {e.actor for e in self.events if id(e) in fresh}
+        # A new logon may complete a movement that started from another address, so judge that address again too.
+        moves = {a: cs for a, cs in lateral.movements(self.events, self.name_of_ip, self.name_of_host).items()
+                 if a in touched or any(id(e) in fresh for c in cs for e in c.evidence)}
+        touched |= set(moves)
         changed, groups = [], [w for (a, _), w in sorted(windows_of(self.events).items()) if a in touched]
         judged = list(zip(groups, self.detector.judge_many(groups)))
         campaigns = slow.campaigns(self.events, touched, self.trusted)
         for actor in sorted(touched):
             mine = [(w, v) for w, v in judged if w[0].actor == actor]
             found = [(w, v) for w, v in mine if v.label != "benign"]
-            for c in campaigns.get(actor, []):
+            for c in campaigns.get(actor, []) + moves.get(actor, []):
                 score = max(v.confidence for w, v in mine if w[-1].ts >= c.evidence[0].ts and w[0].ts <= c.evidence[-1].ts)
                 found.append((c.evidence, slow.verdict(c, score)))
             found.sort(key=lambda f: f[0][0].ts)
@@ -173,10 +177,20 @@ class Pipeline:
         self.export(incident)
         return incident["id"]
 
+    def name_of_ip(self, ip):
+        return self.by_ip[ip]["asset_id"] if ip in self.by_ip else ip
+
+    def name_of_host(self, host):
+        asset = self.lookup.get(host.lower())
+        return asset["asset_id"] if asset else host
+
     def compromised(self, actor, evidence):
         """Machines that may be under an attacker's control, as {name: asset or None}: a company asset that is the
-        source, a host acting without a known remote source, and a host whose cron was changed. Not every target."""
-        names = {e.host_id for e in evidence if e.kind == "cron_write"}
+        source or was used to reach the next machine, a host acting without a known remote source, and a host where
+        persistence was set up, an attack command ran or a shell called out. Not every target."""
+        names = {e.host_id for e in evidence if e.kind in PERSISTENCE or e.kind == "process_start" and e.mitre_hint}
+        names |= {e.host_id for e in outbound(evidence) if by_shell(e)}
+        names |= {self.name_of_ip(e.src_ip) for e in evidence if e.kind == "auth_ok" and e.src_ip in self.by_ip}
         if actor.startswith("host:"):
             names.add(actor.removeprefix("host:"))
         found = {a["asset_id"]: a for a in [self.by_ip.get(actor)] if a}

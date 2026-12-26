@@ -19,6 +19,7 @@ pip install -r requirements.txt
 python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
 python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants
 python3 -m blue.evaluate_slow   # attacks spread over hours
+python3 -m lab.score_auth       # diagnostic on a separate labelled logon dataset, if present
 python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve for the screen
 ./check.sh                  # everything, in parallel
 
@@ -63,7 +64,7 @@ If the slow DNS check flags a site you have reviewed, add it to `data/trusted_do
 
 ## Real lab
 
-`lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd. `python3 -m lab.collect --since <time>`
+`lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd rules for cron, systemd and outbound connections. `python3 -m lab.collect --since <time>`
 pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures stay in git-ignored folders.
 
 Design answers: [docs/DECISIONS.md](docs/DECISIONS.md). What is done and missing: [docs/STATUS.md](docs/STATUS.md).

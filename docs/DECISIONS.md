@@ -3,18 +3,22 @@
 **One log schema.** Each vendor has one small parser that returns the SRS M05-04 fields. Unsupported logs are
 rejected with a reason, never guessed. To add a vendor, add one function to `PARSERS`.
 
-**Windows input.** Real Windows Security logs arrive as event-XML, one `<Event>` per line, from `Get-WinEvent ... .ToXml()` or `wevtutil /f:xml`. The simulator emits the same fields as JSON. Both become one canonical event, so detection code never knows which it was. Tested against 2,377 real events.
+**Windows input.** Real Windows Security logs arrive as event-XML, one `<Event>` per line, from `Get-WinEvent ... .ToXml()` or `wevtutil /f:xml`. The simulator emits the same fields as JSON. Both become one canonical event, so detection code never knows which it was. Tested against 2,377 synthetic events in the real layout. An event is identified by provider and number together, because event 1 or 13 means something else in another log.
 
-**High-signal artifacts.** Windows 4624, 4625, 4769 and 4688; Linux sshd, sudo and one auditd key on cron
-directories; Cisco DAI and ASA denies; FortiGate DNS. Watching one auditd key keeps endpoint load low, but
-its actual cost has not been measured.
+**High-signal artifacts.** Windows logons (4624, 4625), tickets (4769), command lines (4688, Sysmon 1) and autostart changes (4657, 4697, 4698, 7045, Sysmon 13 and
+19 to 21); Linux sshd, sudo and three auditd keys (cron, systemd, outbound IPv4 connections of logged-in users); Cisco DAI and ASA denies; FortiGate DNS. The IPv4 and
+logged-in filters matter: without them most of the lab VM's connection records were local sockets. The load on the endpoint has not been measured.
 
-**Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning and cron
-changes after failed logons. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
+**Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning, known attack
+command lines, a shell that opens a connection itself, and autostart changes that follow failed logons, use a WMI subscription, or start a program from a folder any user can write to. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
 
 **Slow campaigns.** Two checks count per source over hours: accounts that failed and never logged on (8 in 24 h), and
 rarely repeated names under a domain used by at most two clients (20 in 6 h). They are rules, not model features, because the
 model only sees five-minute windows. They ignore how random a name looks, since dictionary words defeat that. A hit is always *uncertain*.
+
+**Logon graph.** Machines are nodes and successful remote logons are edges. Only edges first seen in the last 24 hours count, so daily routes go quiet by themselves. It reports a chain
+through three or more machines within 4 hours, or one source reaching four new machines within an hour. A new administrator looks the same, so a hit is always *uncertain*. The alert is
+raised on the address where the movement started.
 
 **Trusted domains.** `data/trusted_domains.json` lists domains the slow DNS check skips. Each entry needs a reason, a reviewer and a
 date, and covers the domain and everything below it. The service refuses to start on an invalid list or an entry such as `co.uk`. Trust the narrowest
@@ -39,7 +43,8 @@ Cisco ASA, Linux and Windows.
 | Domain controller, gateway, DNS, SIEM, GRC server, address outside the lab, unsafe name | Refused, even for a person |
 
 **When to isolate.** Isolation is proposed only for a machine that may be under an attacker's control: a company asset that is the source of the
-attack, a host acting with no known remote source, or a host whose cron was changed. Being attacked is not enough. It always needs a person,
+attack, a host acting with no known remote source, one with a changed autostart entry, an attack command or a shell calling out, or one used
+as a step to the next machine. Being attacked is not enough. It always needs a person,
 whatever the tier or score. The host can still reach the SIEM. An incident with a backdoored host stays open until someone decides, even if the
 attacker's address was blocked automatically.
 

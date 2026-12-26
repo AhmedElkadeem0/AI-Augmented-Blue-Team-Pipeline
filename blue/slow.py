@@ -20,6 +20,7 @@ class Campaign:
     features: list
     evidence: list
     completed: float      # log time at which the check first had enough evidence
+    check: str = "Slow check"
 
 
 def parent(name):
@@ -119,7 +120,7 @@ def verdict(c, score):
     """`score` is the highest model score of the short windows involved. It is reported, not used."""
     hours = (c.evidence[-1].ts - c.evidence[0].ts) / 3600
     return Verdict("uncertain", score, [c.technique], {
-        "reasoning": f"Slow check {c.technique}: {c.reason}, over {hours:.1f} hours. No short window shows this, so a person must decide.",
+        "reasoning": f"{c.check} {c.technique}: {c.reason}, over {hours:.1f} hours. No short window shows this, so a person must decide.",
         "features": c.features, "model_score": round(score, 3), "novel": False, "basis": "slow", "completed": c.completed,
         "evidence": [{"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind, "raw_log": e.raw_log[:500]} for e in c.evidence[:8]],
         "evidence_total": len(c.evidence)}, c.evidence)
