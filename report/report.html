@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>CNC 411: Vendor-Agnostic AI-Augmented Blue Team Pipeline</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 16mm; @bottom-center { content: counter(page) " / " counter(pages); font: 8pt "Noto Sans", sans-serif; color: #666; } }
+* { box-sizing: border-box; }
+body { font: 9.9pt/1.45 "Noto Sans", "Open Sans", sans-serif; color: #1a1a1a; margin: 0; }
+h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 4pt; }
+h2 { font-size: 13.5pt; margin: 14pt 0 5pt; padding-top: 5pt; border-top: 1.5pt solid #17497f; color: #17497f; break-after: avoid; }
+h3 { font-size: 10.2pt; margin: 9pt 0 2pt; break-after: avoid; }
+p { margin: 0 0 5pt; } ul, ol { margin: 0 0 5pt; padding-left: 14pt; } li { margin-bottom: 2pt; }
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 8.9pt; line-height: 1.38; } tr { break-inside: avoid; }
+th { text-align: left; border-bottom: 1pt solid #17497f; padding: 2.5pt 5pt 2.5pt 0; vertical-align: bottom; } td { border-bottom: .5pt solid #d5d9de; padding: 2.5pt 5pt 2.5pt 0; vertical-align: top; }
+.n { text-align: right; font-variant-numeric: tabular-nums; }
+code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; } pre { background: #f3f5f7; padding: 5pt 7pt; margin: 3pt 0 7pt; white-space: pre-wrap; break-inside: avoid; line-height: 1.4; }
+figure { margin: 6pt 0 9pt; break-inside: avoid; } figure img { width: 100%; border: .5pt solid #c9ced4; } figcaption { font-size: 8pt; color: #444; margin-top: 2pt; }
+svg text { font: 8px "Noto Sans", sans-serif; fill: #444; } svg .b { font-weight: 600; fill: #1a1a1a; } svg .h { font-weight: 600; font-size: 8.6px; fill: #1a1a1a; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14pt; align-items: start; } .soft { color: #444; }
+.todo { background: #fff3cd; border: .7pt solid #c98a00; padding: 4pt 7pt; margin: 4pt 0 8pt; }
+.adr { break-inside: avoid; margin-bottom: 7pt; } .adr p { margin-bottom: 2pt; }
+</style></head><body>
+
+<p class="soft">CNC 411: Fundamentals of Cybersecurity · Fall 2026 · Instructor: Dr. Muhammad Hataba</p>
+<h1>A Vendor-Agnostic, AI-Augmented Blue Team Pipeline</h1>
+<table><tr><th>Team member</th><th>Student ID</th><th>Team member</th><th>Student ID</th></tr>
+<tr><td>Ahmed Elkadeem</td><td>320230052</td><td>Amnah Hossam</td><td>320230082</td></tr>
+<tr><td>Mohamed Ramy</td><td>320230086</td><td>Jana Yoursi</td><td>320230014</td></tr>
+<tr><td>Omar Negm</td><td>320230109</td><td></td><td></td></tr></table>
+
+<p><b>Summary.</b> We built a defence pipeline that reads logs from FortiGate, Cisco, Suricata, Windows and Linux, detects multi-stage attacks with rules and machine learning, explains every alert, and
+contains threats behind a safety gate. On a labelled synthetic test set of 1,200 windows it reaches precision 0.998 and recall 0.938. On a real Ubuntu machine in our isolated lab it detected a live SSH
+attack and, once approved, cut the attacker off in about one second. All accuracy figures come from synthetic logs, no real Windows or firewall device was available, and Section 7 lists what the system misses.</p>
+
+<h2>1. Overview and architecture</h2>
+<figure><svg viewBox="0 0 520 206" role="img" aria-label="Architecture: logs are normalised, judged, grouped into incidents, gated and acted on; GRC and Red connect to it">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="#555"/></marker></defs>
+<g fill="#eef3f9" stroke="#17497f" stroke-width=".9">
+<rect x="2" y="62" width="80" height="82" rx="3"/><rect x="102" y="62" width="74" height="82" rx="3"/><rect x="196" y="62" width="92" height="82" rx="3"/><rect x="308" y="62" width="88" height="82" rx="3"/><rect x="416" y="62" width="102" height="82" rx="3"/></g>
+<g fill="#fff" stroke="#777" stroke-width=".9"><rect x="308" y="4" width="88" height="34" rx="3"/><rect x="416" y="4" width="102" height="34" rx="3"/><rect x="196" y="168" width="92" height="34" rx="3"/><rect x="308" y="168" width="210" height="34" rx="3"/></g>
+<g stroke="#555" stroke-width="1.1" fill="none" marker-end="url(#a)"><path d="M82 103H100"/><path d="M176 103H194"/><path d="M288 103H306"/><path d="M396 103H414"/><path d="M352 38V60"/><path d="M467 62V40"/><path d="M288 185H306"/><path d="M352 168V146"/></g>
+<text class="h" x="9" y="76">1 Sources</text><text x="9" y="91">FortiGate, Cisco</text><text x="9" y="103">Suricata</text><text x="9" y="115">Windows, Sysmon</text><text x="9" y="127">Linux, auditd</text>
+<text class="h" x="109" y="76">2 Normalise</text><text x="109" y="91">One parser each</text><text x="109" y="103">One schema</text><text x="109" y="115">Exercise tag</text><text x="109" y="127">set aside</text>
+<text class="h" x="203" y="76">3 Detect</text><text x="203" y="91">Rules</text><text x="203" y="103">Model + SHAP</text><text x="203" y="115">Slow checks</text><text x="203" y="127">Logon graph</text>
+<text class="h" x="315" y="76">4 Incident</text><text x="315" y="91">Explanation</text><text x="315" y="103">ATT&amp;CK brief</text><text x="315" y="115">Optional AI</text><text x="315" y="127">summary</text>
+<text class="h" x="423" y="76">5 Gate and respond</text><text x="423" y="91">Automatic, person</text><text x="423" y="103">or refused</text><text x="423" y="115">Simulated devices,</text><text x="423" y="127">real lab VM</text>
+<text class="h" x="315" y="18">GRC (CNC 419)</text><text x="315" y="30">asset profiles</text><text class="h" x="423" y="18">GRC (CNC 419)</text><text x="423" y="30">incident records, KPIs</text>
+<text class="h" x="203" y="182">Red (CNC 418)</text><text x="203" y="194">verified findings</text><text class="h" x="315" y="182">Virtual patch on the lab WAF</text><text x="315" y="194">replay exploit, patch, test again, recovery time</text></svg>
+<figcaption>Figure 1. The pipeline. Every stage runs alone with mock data, so no partner service is needed to test it.</figcaption></figure>
+
+<p>Events from one source are judged together. Alerts close in time become one incident, so an analyst sees one attack rather than dozens of alerts. Every decision goes to an append-only audit log in which each entry holds the
+hash of the one before it.</p>
+<h3>Working with Red and GRC</h3>
+<table><tr><th style="width:17%">Exchange</th><th>What happens</th><th style="width:33%">Tested with</th></tr>
+<tr><td>GRC → Blue</td><td>Asset profiles set the target's tier. The tier decides whether an action may be automatic.</td><td>Mock profiles that follow our schema</td></tr>
+<tr><td>Red → Blue</td><td>Tagged traffic is linked by <code>X-Exercise-Run-ID</code>. Verified findings start a virtual patch and re-test, including multi-step chains.</td><td>Three mock findings against a vulnerable lab app</td></tr>
+<tr><td>Blue → GRC</td><td>Incident records with MTTD, MTTC, MTTR, action and remaining status. If GRC is down, they wait in a local file.</td><td>Schema checks and a simulated outage</td></tr></table>
+<p>We have not yet run the pipeline against the live services of the other two projects.</p>
+
+<h2>2. Tools, models and frameworks</h2>
+<table><tr><th style="width:24%">Purpose</th><th>Used</th></tr>
+<tr><td>Lab</td><td>Ubuntu 24.04 VM on an isolated VirtualBox network with no internet route; Suricata; auditd; Docker containers for the attacker, the vulnerable app and the WAF</td></tr>
+<tr><td>Detection</td><td>Python, scikit-learn (random forest, isolation forest), SHAP for explanations</td></tr>
+<tr><td>Triage</td><td>Our own ATT&amp;CK notes with TF-IDF retrieval; optional summary by <code>llama3.2</code> (3B) running locally in Ollama</td></tr>
+<tr><td>Service and screen</td><td>FastAPI, SQLite, plain JavaScript with a strict content security policy</td></tr>
+<tr><td>Response</td><td>Our own drivers for FortiGate, Cisco ASA, Linux and Windows; nftables over a restricted SSH account on the lab VM</td></tr></table>
+
+<h2>3. Engineering decisions</h2>
+<h3>A. Telemetry and normalisation</h3>
+<p><b>Unified schema.</b> Each vendor has one small parser that returns the same fields: <code>timestamp_utc, src_ip, dst_ip, host_id, user, process, mitre_hint, raw_log</code>. Detection code never knows the vendor. A log we do not support is
+rejected with a reason, never guessed.</p>
+<p><b>High-signal artefacts.</b> We chose events that are rare in normal work or that count well:</p>
+<table><tr><th style="width:15%">Source</th><th>Events</th><th style="width:37%">Reveals</th></tr>
+<tr><td>Windows</td><td>4624, 4625, 4769, 4688, 4657, 4697, 4698, 7045; Sysmon 1, 13, 19–21</td><td>Spraying, Kerberoasting, attack commands, Registry, task, service and WMI persistence</td></tr>
+<tr><td>Linux</td><td>sshd, sudo; auditd on cron, systemd and outbound connections</td><td>Guessing, privilege use, persistence, reverse shells</td></tr>
+<tr><td>Network</td><td>Cisco DAI and ASA denies, FortiGate DNS, Suricata alerts</td><td>ARP poisoning, DNS tunnelling, known signatures</td></tr></table>
+<p><b>Endpoint load.</b> We watch three audit keys instead of every system call, and record only IPv4 connections made by logged-in users. Without those filters most connection records on our VM were local sockets. We did not measure the CPU cost.</p>
+
+<h3>B. Detection and analyst support</h3>
+<p><b>Rules or model.</b> Rules cover attacks with a clear definition: spraying, Kerberoasting, ARP poisoning, and autostart changes after failed logons. The model covers behaviour without a sharp limit, mainly DNS tunnelling. It reads 14 counts per source and five-minute window.
+Attacks spread over hours look normal in five minutes, so separate checks count over 6 to 24 hours, and a graph of logons finds movement between machines.</p>
+<p><b>Dataset.</b> Our generator writes raw logs in vendor formats, half benign and half malicious, with separate random seeds for training (1,600 windows), threshold choice (800) and testing (1,200). Normal cases are made to look like attacks on purpose: administrators
+who mistype passwords, offices behind one address, legacy servers that use RC4.</p>
+<p><b>No cheating.</b> The exercise tag is removed before parsing and stored apart. Feature extraction reads only named fields. A test proves that adding tags changes neither features nor rules.</p>
+<p><b>Triage.</b> Each incident gets the ATT&amp;CK technique, the target's tier and tolerated downtime, and next steps from our notes. An analyst may ask a language model for a plain summary (ADR 4).</p>
+<p><b>Avoiding self-inflicted outages.</b> The <i>malicious</i> threshold allows at most 0.5% false alarms on validation data. An automatic block needs a score of 0.9, attached evidence and a low-tier target.</p>
+
+<h3>C. Response</h3>
+<p><b>Vendor-neutral.</b> Detection asks for <code>block_ip</code>, <code>isolate_host</code> or <code>disable_user</code>. Drivers turn that into FortiGate REST calls, an ASA <code>shun</code>, Linux firewall rules, or PowerShell for Windows Firewall and Active Directory. Each action has a matching undo.
+On Windows a block rule beats every allow rule, so isolation leaves the SIEM's address out of the blocked range; on Linux the order of rules does the same job.</p>
+<table><tr><th style="width:62%">Situation</th><th>Result</th></tr>
+<tr><td>Tier 3–4 target, malicious, score of at least 0.9, evidence attached</td><td>Automatic, simulated devices only</td></tr>
+<tr><td>Tier 1–2 or unknown target, uncertain result, disabling an account, isolating a host, or any real machine</td><td>A person decides</td></tr>
+<tr><td>Domain controller, gateway, DNS, SIEM, GRC server, or an address outside the lab</td><td>Refused, even if a person approves</td></tr></table>
+<p>The explanation, the evidence and the reason the gate stopped are shown next to the Approve button (Figure 3).</p>
+
+<h3>D. Testing and integration</h3>
+<p><b>Simulation.</b> Synthetic scenarios cover spraying, Kerberoasting, ARP poisoning, DNS tunnelling and Linux persistence. A live attack on the lab VM and a vulnerable web app test the response side. <b>Evasion</b> is covered in Section 5. <b>Virtual patches</b> are claims that need proof: Red's exploit must work before
+the patch, the exploit and disguised variants must be blocked after it, and a normal request must still work. Otherwise the rule is removed.</p>
+
+<h2>4. Architecture decision records</h2>
+<div class="adr"><h3>ADR 1. When a rule and the model disagree, the answer is "uncertain"</h3>
+<p><b>Context.</b> An early version gave every rule match a fixed confidence of 0.99. It would have blocked an administrator automatically.</p>
+<p><b>Decision.</b> Confidence is always the model's own score. A rule match the model does not support goes to a person. The explanation is separate: rule, SHAP effects and raw log lines.</p>
+<p><b>Consequence.</b> Fewer harmful automatic actions, more cases for people to review.</p></div>
+<div class="adr"><h3>ADR 2. Overlapping five-minute windows</h3>
+<p><b>Context.</b> With fixed windows, a live attack that crossed a five-minute mark dropped from <i>malicious</i> to <i>uncertain</i>. A simulated copy raised no alert at all.</p>
+<p><b>Decision.</b> Start a new window every minute. We compared steps of 300, 150, 100 and 60 seconds on 1,200 cases with random start times.</p>
+<p><b>Consequence.</b> Missed attacks fell from 39 to 14 of 600. False alarms rose from 21 to 33 of 600. The logs of one real attack, moved to all 300 possible start seconds, are now <i>malicious</i> every time.</p></div>
+<div class="adr"><h3>ADR 3. Real actions are narrow, temporary and checked</h3>
+<p><b>Context.</b> A defence tool with administrator rights is itself a target, and a wrong block can lock out the defenders.</p>
+<p><b>Decision.</b> Blue uses an account that can run one script. The kernel removes each rule after the approved time, even if Blue has crashed. An action counts as done only when the machine's own rule list shows it, and Blue checks again every 15 seconds.</p>
+<p><b>Consequence.</b> A mistake ends by itself. The rules live on the attacked machine, so an attacker with root there could remove them; a firewall in front would be stronger.</p></div>
+<div class="adr"><h3>ADR 4. The language model is local, optional and has no authority</h3>
+<p><b>Context.</b> Small models invent details. In our first trial one wrote that the attacker "accessed" the attacker's own address.</p>
+<p><b>Decision.</b> The model sees only facts from our own rules, never log text an attacker could write. Code rejects answers with unknown numbers, swapped roles or unsupported claims. The text cannot affect detection or actions and is not sent to GRC.</p>
+<p><b>Consequence.</b> On the same seven synthetic incidents the local 3B model had 6 accepted, 2 of them with an error or omission we found by reading. A hosted 27B Qwen model had 7 accepted and none found, in 3 to 11 seconds instead of 15 to 37, but incident facts leave the machine. It is therefore off by default,
+for synthetic data only, with addresses and machine names replaced.</p></div>
+
+<h2>5. Explainability and measured detection</h2>
+<p>Every alert states which rule matched, how much each measured value raised or lowered the score, and the raw log lines. An example from the network scenario:</p>
+<pre>Rule T1557.002: switch rejected 12 forged ARP packets. Model: 4.35 mean entropy of the leftmost DNS label (bits/char) raised the score; 40 mean length of the leftmost DNS label raised the score; 12 invalid ARP packets raised the score.</pre>
+<h3>Confusion matrix</h3>
+<table><tr><th>1,200 synthetic windows, 600 malicious</th><th class=n>TP</th><th class=n>TN</th><th class=n>FP</th><th class=n>FN</th><th class=n>Precision</th><th class=n>Recall</th><th class=n>F1</th><th class=n>Accuracy</th></tr>{{MATRIX}}</table>
+<p>The first four rows give each case its own window. The last two start each case at a random moment, which is closer to real life. "Malicious or uncertain" counts everything a person would see. The generator and the detector have the same authors, so these figures show that the design works, not how it would perform on a real network.</p>
+<div class="two"><div><h3>Result by attack</h3><table><tr><th>Attack</th><th class=n>Malicious</th><th class=n>Uncertain</th><th class=n>Missed</th></tr>{{KINDS}}</table></div>
+<figure><h3 style="margin-top:9pt">Sensitivity against false alarms</h3>{{CHART}}<figcaption>Figure 2. Model alone. A lower threshold catches more and disturbs more. We use {{HIGH}} for <i>malicious</i> and send {{LOW}} to {{HIGH}} to a person.</figcaption></figure></div>
+
+<h3>Unseen attacks and concept drift</h3>
+<p>We changed the attacks after training. The table shows where the model is blind and what we did about it.</p>
+<table><tr><th style="width:33%">Changed attack</th><th style="width:27%">Five-minute detection</th><th>What we did or learned</th></tr>
+<tr><td>Slow tunnel with dictionary words</td><td>0 of 200</td><td>The model relies on long, random names. The slow check flags 40 of 40 day-long versions, median 2.4 to 3.5 hours.</td></tr>
+<tr><td>Low-and-slow spraying</td><td>56 of 200</td><td>Too few failures per window. The slow check flags 40 of 40, median 2.9 to 5.2 hours.</td></tr>
+<tr><td>Persistence with an unlisted tool</td><td>200 of 200 uncertain</td><td>At first 157 were missed. We then added a rule, so this is no longer an unseen test.</td></tr>
+<tr><td>Perl or Ruby reverse shell on port 443</td><td>0 of 200</td><td>Still missed. After a valid logon it looks like normal web traffic.</td></tr></table>
+<p><b>Does it fail safely?</b> Partly. Slow checks always give <i>uncertain</i>, so they warn a person and never trigger automatic containment. The reverse shell, and attacks slower than the checks' limits (0 of 40), are missed without any warning. That is the model's remaining blind spot.</p>
+
+<h2>6. Attack scenarios and evidence</h2>
+<table><tr><th style="width:12%">Scenario</th><th>Chain and result</th><th style="width:10%">MTTD</th><th style="width:36%">Response</th></tr>
+<tr><td>Network</td><td>ARP poisoning (T1557.002), then DNS tunnelling (T1071.004). <i>Malicious.</i></td><td>8 s</td><td>Block waits for a person: Tier 2 target</td></tr>
+<tr><td>Windows / AD</td><td>Spraying (T1110.003), then Kerberoasting (T1558.003). <i>Malicious.</i></td><td>35 s</td><td>Block and account disable wait: Tier 1 target</td></tr>
+<tr><td>Linux</td><td>Guessing (T1110.001), then cron and systemd persistence (T1053.003, T1543.002). <i>Malicious.</i></td><td>40 s</td><td>Source blocked automatically (simulated); isolation waits</td></tr>
+<tr><td>Linux, live VM</td><td>Real SSH guessing, logon and cron file from a separate lab address. <i>Malicious.</i></td><td>3 s</td><td>Real block and isolation after approval</td></tr></table>
+<p class="soft">The first three use synthetic logs, so their detection times are in log time.</p>
+<div class="two"><div><h3>Record for GRC (live incident, shortened)</h3><pre>{"incident_id": "7f3dcff6-62e7-4ff1-…",
+ "exercise_run_id": null,
+ "target_asset": "recon-db",
+ "mitre_technique_id": "T1053.003",
+ "mttd_sec": 2.569, "mttc_sec": 8.8596,
+ "mttr_sec": null,
+ "containment_action":
+   "isolate_host:recon-db=released;
+    block_ip:192.168.56.66=released",
+ "residual_status": "open",
+ "confidence": 0.988,
+ "execution_mode": "enforced"}</pre></div>
+<div><h3>Virtual patch re-test (mock Red findings)</h3><table><tr><th>Finding</th><th>Before</th><th>After</th></tr>
+<tr><td>SQL injection (CWE-89)</td><td>Exploit works</td><td>Exploit and 3 disguises blocked, normal request works</td></tr>
+<tr><td>XSS (CWE-79)</td><td>Exploit works</td><td>Exploit and 2 disguises blocked, normal request works</td></tr>
+<tr><td>IDOR (CWE-639)</td><td>–</td><td>Not patchable by a WAF: needs a code fix</td></tr></table>
+<p>The record is shown after the undo, so the incident is open again. With no GRC service connected, it was kept locally.</p></div></div>
+<figure><img src="img/alert.png" alt="Analyst screen with an incident, the proposed block, and the explanation"><figcaption>Figure 3. Analyst screen: the list of incidents, the reason a person is needed, and the explanation with measured values.</figcaption></figure>
+
+<h3>Real containment, before and after</h3>
+<table><tr><th>Check on the live VM</th><th>Before</th><th>Block</th><th>Undo</th></tr>
+<tr><td>Attacker opens a connection</td><td>Works</td><td>Fails</td><td>Works</td></tr><tr><td>Attacker's open session</td><td>Alive</td><td>Dies</td><td>–</td></tr><tr><td>Blue reaches the VM</td><td>Works</td><td>Works</td><td>Works</td></tr></table>
+<p>The demo passed all 15 of its checks. Blocks took effect 0.6 to 0.9 seconds after approval. A one-minute isolation cut traffic both ways and ended without any command from Blue.</p>
+<p>In Figure 4 a test script pressed Approve, so the 9 seconds to contain is not a human reaction time. The VM's clock ran about 50 seconds ahead of Blue's, which is why the detection time looks later than the confirmation.</p>
+<figure style="width:86%"><img src="img/contained.png" alt="Incident contained on the real machine"><figcaption>Figure 4. The machine confirmed both actions and counted the packets it stopped.</figcaption></figure>
+
+<figure style="width:78%"><img src="img/summary.png" alt="AI summary and next steps on an incident"><figcaption>Figure 5. A summary from the local model, marked as AI-written, above next steps from our own notes and the raw evidence.</figcaption></figure>
+
+<h2>7. Limits</h2>
+<ul><li><b>Data.</b> Accuracy is measured on synthetic logs only. Real logs came from one Linux VM and Suricata. No real Windows, FortiGate or Cisco logs were available.</li>
+<li><b>Devices.</b> Real actions were carried out on one Linux VM. FortiGate, ASA, Windows and Active Directory commands are generated but were never sent.</li>
+<li><b>Missed attacks.</b> Slow guessing against one account, use of a stolen password, and shells that imitate web traffic.</li>
+<li><b>False alarms.</b> In day-long simulations, an office behind one shared address raised an alarm on 24 of 40 days, and a device with an old password on 9 of 40.</li>
+<li><b>Accounts.</b> All analysts share one token, so the name in the audit log is typed, not proven.</li></ul>
+<p>With more time we would collect logs from a real domain controller first, then test against the live Red and GRC services.</p>
+
+<h2>8. Deployment and user guide</h2>
+<pre>cp .env.example .env                 # set BLUE_ANALYST_TOKEN and BLUE_INGEST_TOKEN to long random values
+docker compose up --build            # analyst screen: http://127.0.0.1:8411, API docs: /docs
+# Without Docker
+pip install -r requirements.txt
+python3 -m blue.demo                 # the three synthetic scenarios
+python3 -m blue.evaluate             # confusion matrix and unseen variants
+./check.sh                           # every test and evaluation, in parallel
+# Real containment on the lab VM (needs the VM and Docker)
+lab/install_responder.sh && python3 -m lab.contain_demo</pre>
+<table><tr><th style="width:34%">Setting in <code>.env</code></th><th>Meaning</th></tr>
+<tr><td><code>GRC_URL</code></td><td>GRC service. Empty means mock assets, and records go to a local file</td></tr>
+<tr><td><code>BLUE_WAF_TARGETS</code>, <code>BLUE_RESPONDERS</code></td><td>Lab WAF and lab machines that Blue may change. Empty means simulated</td></tr>
+<tr><td><code>OLLAMA_URL</code>, <code>OLLAMA_MODEL</code></td><td>Local language model. Empty means no AI summary</td></tr></table>
+<pre>curl -X POST http://127.0.0.1:8411/api/v1/events \
+  -H "Authorization: Bearer $BLUE_INGEST_TOKEN" -H "Content-Type: application/json" \
+  -d '{"batch_id": "b1", "logs": [{"source": "linux", "raw": "2026-12-01T00:00:10+00:00 recon-db sshd[811]: Failed password for user01 from 10.20.0.9 port 50222 ssh2"}]}'
+curl http://127.0.0.1:8411/api/v1/incidents -H "Authorization: Bearer $BLUE_ANALYST_TOKEN"</pre>
+<p>One failed logon is normal, so this example is accepted but raises no incident. <code>blue.demo</code> shows full attacks.</p>
+
+<h2 style="break-before: page">9. Division of work</h2>
+<div class="todo"><b>Draft: the team must complete this table before submission.</b> Roles are from the team agreement. The last column must state what each person actually did.</div>
+<table><tr><th style="width:18%">Member</th><th style="width:38%">Agreed role</th><th>Contribution to this project</th></tr>
+<tr><td>Omar Negm</td><td>Blue Team telemetry: log collection and normalisation</td><td class="todo">To complete</td></tr>
+<tr><td>Amnah Hossam</td><td>Blue Team detection and response: model evaluation and containment</td><td class="todo">To complete</td></tr>
+<tr><td>Ahmed Elkadeem</td><td>Blue / GRC integration: incident metrics and risk updates</td><td class="todo">To complete</td></tr>
+<tr><td>Mohamed Ramy</td><td>Red Team lead: scope controls and finding reports</td><td class="todo">To complete</td></tr>
+<tr><td>Jana Yoursi</td><td>GRC lead: compliance mapping and resilience</td><td class="todo">To complete</td></tr></table>
+<p><b>Use of AI tools.</b> The code, tests and a draft of this report were written with the help of Claude Code, an AI coding assistant. The repository's commit messages record this.</p>
+</body></html>

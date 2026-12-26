@@ -103,4 +103,6 @@ python3 -m lab.contain_demo --serve  # the same attack, but you decide on the an
 For the normal service, set `BLUE_RESPONDERS=recon-db=192.168.56.20` and give that asset the same address in `data/assets.json`. Run Blue without Docker for this: its image has no SSH client.
 The demo needs the image from `docker compose build` for its attacker.
 
+Course report: [report/CNC411_Report.pdf](report/CNC411_Report.pdf), built by `python3 report/build.py` from the latest evaluation.
+
 Design answers: [docs/DECISIONS.md](docs/DECISIONS.md). What is done and missing: [docs/STATUS.md](docs/STATUS.md).
