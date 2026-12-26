@@ -38,8 +38,14 @@
  {
   "id": "T1548.003",
   "name": "Sudo Abuse",
-  "text": "sudo privilege escalation root command linux",
-  "next": "Review sudoers rules for the account and the command history."
+  "text": "sudo sudoers privilege escalation root shell refused command linux",
+  "next": "Check what the account may run with sudo; remove rules that allow a shell, and compare /etc/sudoers.d with a known-good copy."
+ },
+ {
+  "id": "T1548.001",
+  "name": "Setuid File Abuse",
+  "text": "setuid bit chmod root file privilege escalation linux auditd",
+  "next": "Remove the setuid bit, keep the file as evidence, and list other new setuid files with find / -perm -4000."
  },
  {
   "id": "T1543.002",

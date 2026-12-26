@@ -6,11 +6,14 @@ rejected with a reason, never guessed. To add a vendor, add one function to `PAR
 **Windows input.** Real Windows Security logs arrive as event-XML, one `<Event>` per line, from `Get-WinEvent ... .ToXml()` or `wevtutil /f:xml`. The simulator emits the same fields as JSON. Both become one canonical event, so detection code never knows which it was. Tested against 2,377 synthetic events in the real layout. An event is identified by provider and number together, because event 1 or 13 means something else in another log.
 
 **High-signal artifacts.** Windows logons (4624, 4625), tickets (4769), command lines (4688, Sysmon 1) and autostart changes (4657, 4697, 4698, 7045, Sysmon 13 and
-19 to 21); Linux sshd, sudo and three auditd keys (cron, systemd, outbound IPv4 connections of logged-in users); Cisco DAI and ASA denies; FortiGate DNS. The IPv4 and
-logged-in filters matter: without them most of the lab VM's connection records were local sockets. The load on the endpoint has not been measured.
+19 to 21); Linux sshd, sudo and five auditd keys (cron, systemd, sudo rules, setuid changes, outbound IPv4 connections of logged-in users); Cisco DAI and ASA denies; FortiGate DNS. The IPv4 and
+logged-in filters matter: without them most of the lab VM's connection records were local sockets. `python3 -m lab.measure_load` measures the load; results are in STATUS.md.
 
 **Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning, known attack
-command lines, a shell that opens a connection itself, and autostart changes that follow failed logons, use a WMI subscription, or start a program from a folder any user can write to. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
+command lines, a shell that opens a connection itself, sudo commands that open a root shell, new setuid files, and autostart changes that follow failed logons, use a WMI subscription, or start a program from a folder any user can write to. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
+
+**Privilege escalation (T1548).** Three signs need no context: a sudo command that can open a shell (`sudo find -exec sh`), a program run with sudo from a folder any user can write to, and a new setuid file.
+Changed sudo rules count only in a session that followed failed logons, and refused requests only from three up. A plain `sudo bash` is not flagged: administrators use it all day. A rule alone gives *uncertain*.
 
 **Overlapping windows.** The model and rules judge five minutes at a time, with a new window every minute, so anything up to four minutes long is whole in at least one. Windows that add nothing
 are skipped. Steps of 150, 100 and 60 seconds were compared on synthetic data; 60 missed the fewest attacks at about the same number of false alarms as 100.

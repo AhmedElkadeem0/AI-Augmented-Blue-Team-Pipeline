@@ -20,7 +20,7 @@ def matrix():
 
 
 def kinds():
-    names = {"spray": "Password spraying", "roast": "Kerberoasting", "arp": "ARP poisoning", "tunnel": "DNS tunnelling", "linux": "Linux cron backdoor", "winpersist": "Windows persistence", "shell": "Linux reverse shell"}
+    names = {"spray": "Password spraying", "roast": "Kerberoasting", "arp": "ARP poisoning", "tunnel": "DNS tunnelling", "linux": "Linux cron backdoor", "winpersist": "Windows persistence", "shell": "Linux reverse shell", "privesc": "Linux privilege escalation"}
     out = ""
     for k, name in names.items():
         r = E["by_kind"][k]

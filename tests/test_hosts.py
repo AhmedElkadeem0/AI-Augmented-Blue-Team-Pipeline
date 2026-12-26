@@ -51,6 +51,59 @@ class Linux(unittest.TestCase):
         self.assertEqual(techniques([login(0), login(1), s.unit(T + 5, "u", "recon-db")]), ["T1543.002"])
 
 
+class Privilege(unittest.TestCase):
+    """T1548. The audit records are copied from the lab VM, shortened."""
+    STAMP = "node=blue-lab-ubuntu type=%s msg=audit(1798249884.971:3329): "
+    SETUID = [("linux", STAMP % "SYSCALL" + 'arch=c000003e syscall=268 success=yes exit=0 a2=9ed auid=1000 uid=1000 comm="chmod" exe="/usr/bin/chmod" key="setuid_bit"\x1dARCH=x86_64 SYSCALL=fchmodat AUID="labadmin" UID="labadmin"'),
+              ("linux", STAMP % "CWD" + 'cwd="/tmp"'), ("linux", STAMP % "PATH" + 'item=0 name="blue-t" inode=262184 mode=0100755 nametype=NORMAL\x1dOUID="labadmin"')]
+
+    def test_sudo_commands(self):
+        for command, want in {
+            "/usr/bin/find /etc/hostname -exec /bin/sh -c id ;": "T1548.003", "/usr/bin/vim -c :!/bin/sh": "T1548.003", "/usr/bin/awk BEGIN {system(\"/bin/sh\")}": "T1548.003",
+            "/usr/bin/env X=1 /bin/bash": "T1548.003", "/usr/bin/python3 -c import pty; pty.spawn(\"/bin/sh\")": "T1548.003", "/tmp/update": "T1548.003",
+            "/usr/bin/tar -cf /dev/null x --checkpoint=1 --checkpoint-action=exec=/bin/sh": "T1548.003",
+            "/usr/bin/chmod u+s /tmp/x": "T1548.001", "/usr/bin/chmod 4755 /tmp/x": "T1548.001", "/usr/bin/chmod -v 04755 /tmp/x": "T1548.001", "/usr/bin/install -m 4755 /usr/bin/true /tmp/x": "T1548.001",
+            "/usr/bin/bash": None, "/usr/bin/su -": None, "/usr/bin/find /srv -name run.sh -exec chmod +x {} ;": None, "/usr/bin/env X=1 ./deploy.sh": None, "/usr/bin/env X=1 bash deploy.sh": None,
+            "/usr/bin/chmod 2775 /srv/share": None, "/usr/bin/chmod 755 /srv/a": None, "/usr/bin/chmod 0644 /srv/4755": None, "/usr/bin/chmod +x a.sh": None, "/usr/bin/chmod g+s /srv/share": None,
+            "/usr/bin/vim /etc/hosts": None, "/usr/bin/awk {print $1} /etc/hosts": None, "/usr/bin/python3 manage.py exec": None, "/usr/bin/tar -cf /srv/a.tar /srv/a": None,
+            "/usr/bin/ls /tmp/": None, "/usr/bin/systemctl restart ssh": None}.items():
+            self.assertEqual(normalize(*s.sudo(T, "u", "recon-db", command)).mitre_hint, want, command)
+        other = s.sudo(T, "u", "recon-db", "/usr/bin/env /bin/sh")
+        self.assertIsNone(normalize("linux", other[1].replace("USER=root", "USER=www")).mitre_hint)      # not root, so nothing was gained
+
+    def test_refused_requests(self):
+        for text in ("user NOT in sudoers", "command not allowed", "3 incorrect password attempts", "a password is required"):
+            e = normalize("linux", s.refused(T, "u", "recon-db", "/usr/bin/env /bin/sh")[1].replace("command not allowed", text))
+            self.assertEqual((e.kind, e.user, e.mitre_hint), ("sudo_refused", "u", None))
+        logs = [s.refused(T + i, "u", "recon-db", "/usr/bin/id") for i in range(3)]
+        self.assertEqual((techniques(logs[:2]), techniques(logs)), ([], ["T1548.003"]))
+        self.assertEqual(extract(events(logs))["sudo_commands"], 0)
+
+    def test_setuid_file(self):
+        call, _, path = got = events(self.SETUID)
+        self.assertEqual((call.kind, call.user, path.kind, path.user, path.attrs["path"]), ("setuid_bit", "labadmin", "setuid_path", "labadmin", "blue-t"))
+        (technique, _, evidence), = rules(got)
+        self.assertEqual((technique, len(evidence)), ("T1548.001", 2))
+        self.assertEqual(techniques(self.SETUID[::-1]), ["T1548.001"])
+        self.assertEqual(techniques(self.SETUID[1:]), [])         # a file name alone proves nothing
+        self.assertEqual(extract(got)["privilege_changes"], 1)
+
+    def test_sudo_rules_need_a_suspicious_session(self):
+        login = lambda ok: s.ssh(T + ok, "u", "10.20.0.9", bool(ok), "recon-db")
+        self.assertEqual(techniques([login(1), s.sudoers(T + 5, "u", "recon-db")]), [])
+        self.assertEqual(techniques([login(0), login(1), s.sudoers(T + 5, "u", "recon-db")]), ["T1548.003"])
+        source, raw = s.sudoers(T + 5, "u", "recon-db", "rm")
+        self.assertEqual(techniques([login(0), login(1), (source, raw.replace("openat", "unlinkat"))]), [])
+
+    def test_a_person_decides_about_the_machine(self):
+        p = pipeline()
+        p.ingest([s.ssh(T, "u", "10.20.0.9", True, "support-assistant"), *s.setuid(T + 5, "u", "support-assistant", "/tmp/.x")])
+        i, = p.incidents.values()
+        self.assertIn("T1548.001", i["techniques"])
+        self.assertIn(("isolate_host", "support-assistant", "pending_approval"), {(a.intent, a.target, a.status) for a in i["actions"]})
+        self.assertIn("/tmp/.x", json.dumps(i["explanation"]["evidence"]))      # the analyst sees which file
+
+
 class Windows(unittest.TestCase):
     def test_commands(self):
         for command, want in {
@@ -134,9 +187,9 @@ class Graph(unittest.TestCase):
 
 class Knowledge(unittest.TestCase):
     def test_every_technique_has_advice(self):
-        from blue.normalize import COMMANDS, PERSISTENCE
+        from blue.normalize import COMMANDS, PERSISTENCE, PRIVILEGE, ROOT_TRICKS
         from blue.triage import KB
-        used = {t for t, _ in COMMANDS} | {t for t, _ in PERSISTENCE.values()} | {"T1059.004", "T1021", "T1021.004"}
+        used = {t for t, _ in COMMANDS} | {t for t, _ in PERSISTENCE.values()} | set(PRIVILEGE.values()) | {t for t, _ in ROOT_TRICKS} | {"T1059.004", "T1021", "T1021.004"}
         self.assertLessEqual(used, {k["id"] for k in KB})
 
 

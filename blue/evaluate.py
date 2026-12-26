@@ -46,7 +46,7 @@ def main():
     for k in sorted(set(kinds)):
         at = np.array(kinds) == k
         report["by_kind"][k] = {v: int((labels[at] == v).sum()) for v in ("malicious", "uncertain", "benign")}
-    for k in ("drift_tunnel", "drift_spray", "drift_persist", "drift_shell"):
+    for k in ("drift_tunnel", "drift_spray", "drift_persist", "drift_shell", "drift_privesc"):
         got = [v.label for v in d.judge_many(vectors(4, 200, [k])[3])]
         report["unseen_variants"][k] = {v: got.count(v) for v in ("malicious", "uncertain", "benign")}
     report["random_start"] = {"fixed_windows": any_start(d, WINDOW), "overlapping_windows": any_start(d, STEP)}

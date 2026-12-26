@@ -148,9 +148,26 @@ def windows_event(event_id, computer, when, data, provider):
 
 SYSLOG = re.compile(r"^(\S+) (\S+) (\w+)(?:\[\d+\])?: (.*)$")
 SSH = re.compile(r"^(Failed|Accepted) \w+ for (?:invalid user )?(\S+) from ([\d.]+)")
-SUDO = re.compile(r"^\s*(\S+) : .*COMMAND=(.*)$")
+SUDO = re.compile(r"^\s*(\S+) : (.*?)\bUSER=(\S+) ;.*?COMMAND=(.*)$")
+REFUSED = re.compile(r"NOT in sudoers|command not allowed|incorrect password|password is required|not allowed to")
+SH = r"(\S*/)?(ba|da|z|k|c)?sh(?=\s|$)"
+# Ways to turn one permitted sudo command into a root shell, and ways to leave one behind. Compared after removing quotes.
+# A plain `sudo bash` is not here: administrators do it all day, and it needs full sudo rights already.
+ROOT_TRICKS = [(technique, re.compile(pattern)) for technique, pattern in (
+    ("T1548.001", r"^\S*/chmod\s(.*\s)?([ugoa]*u[ugoa]*[+=][rwxXt]*s|a?\+[rwxXt]*s|0*[4-7][0-7]{3})(\s|,|$)"),
+    ("T1548.001", r"^\S*/install\s(.*\s)?(-m\s*|--mode[= ])(0*[4-7][0-7]{3}|u[+=][rwxXt]*s)"),
+    ("T1548.003", r"^\S*/find\s.*-(exec|execdir|ok|okdir)\s+" + SH),
+    ("T1548.003", r"^\S*/(vim?|vim\.\w+|nvim|view|less|more|man|ed|ex|nano|gdb|ftp|mysql|psql|sqlite3)\s.*!\s*" + SH),
+    ("T1548.003", r"^\S*/[gmn]?awk\s.*\bsystem\s*\("),
+    ("T1548.003", r"^\S*/(python|perl|ruby|lua|node|php)[\d.]*\s.*(-[cer]|--eval)\s*.*(\bexec|\bsystem|\bspawn|\bpty\b)"),
+    ("T1548.003", r"^\S*/(env|nice|ionice|nohup|timeout|stdbuf|setsid|strace|time|xargs|flock|unshare|nsenter|chroot)\s(.*\s)?" + SH + r"(\s+-[ip])?$"),
+    ("T1548.003", r"^\S*/tar\s.*--(checkpoint-action|to-command|use-compress-program)[= ].*" + SH),
+    ("T1548.003", r"^\S*/apt(-get)?\s.*Pre-Invoke"),
+    ("T1548.003", r"^(/tmp|/var/tmp|/dev/shm)/"))]
 AUDIT = re.compile(r"msg=audit\(((\d+\.\d+):\d+)\)")
-AUDIT_KEYS = {"cron_persist": "cron_write", "systemd_persist": "systemd_write", "outbound": "connect"}
+AUDIT_KEYS = {"cron_persist": "cron_write", "systemd_persist": "systemd_write", "outbound": "connect",
+              "setuid_bit": "setuid_bit", "sudoers_write": "sudoers_write"}
+PRIVILEGE = {"setuid_bit": "T1548.001", "sudoers_write": "T1548.003"}
 
 
 def linux(line):
@@ -161,16 +178,22 @@ def linux(line):
             if f.get("saddr_fam") != "inet":
                 raise ValueError("not an IPv4 address")
             return base | dict(dst_ip=f["laddr"], kind="connect_address", attrs={"audit_id": stamp[1], "port": int(f["lport"])})
+        if f.get("type") == "PATH":          # the file name of a setuid change; joined the same way
+            return base | dict(kind="audit_path", attrs={"audit_id": stamp[1], "path": f["name"]})
         kind = AUDIT_KEYS.get(f.get("key"), "audit_other") if f.get("type") == "SYSCALL" else "audit_other"
-        if kind in PERSISTENCE and f.get("SYSCALL", "").startswith("unlink"):
+        if (kind in PERSISTENCE or kind == "sudoers_write") and f.get("SYSCALL", "").startswith("unlink"):
             kind = "audit_other"             # removing a job is not persistence
-        return base | dict(user=f.get("AUID"), process=f.get("comm"), kind=kind, hint=PERSISTENCE.get(kind, (None,))[0],
-                           attrs={"audit_id": stamp[1]} if kind == "connect" else {})
+        return base | dict(user=f.get("AUID"), process=f.get("comm"), kind=kind, hint=PRIVILEGE.get(kind) or PERSISTENCE.get(kind, (None,))[0],
+                           attrs={"audit_id": stamp[1]} if kind in ("connect", "setuid_bit") else {})
     m = SYSLOG.match(line)
     base = dict(when=datetime.fromisoformat(m[1]), host_id=m[2].split(".")[0], process=m[3])
     if m[3] == "sudo":
         s = SUDO.match(m[4])
-        return base | dict(user=s[1], kind="sudo", attrs={"command": s[2]})
+        if REFUSED.search(s[2]):
+            return base | dict(user=s[1], kind="sudo_refused", attrs={"command": s[4]})
+        plain = re.sub(r"[\\\"']", "", s[4])
+        hint = next((t for t, p in ROOT_TRICKS if p.search(plain)), None) if s[3] == "root" else None
+        return base | dict(user=s[1], kind="sudo", hint=hint, attrs={"command": s[4]})
     s = SSH.match(m[4])
     return base | dict(user=s[2], src_ip=s[3], kind="auth_ok" if s[1] == "Accepted" else "auth_fail")
 
@@ -221,8 +244,10 @@ def attribute_actors(events):
     the address that opened the user's most recent session on that host."""
     sessions = {}
     ordered = sorted(events, key=lambda e: e.ts)
-    calls = {(e.host_id, e.attrs["audit_id"]): e for e in ordered if e.kind == "connect"}
+    calls = {(e.host_id, e.attrs["audit_id"]): e for e in ordered if e.kind in ("connect", "setuid_bit")}
     for e in ordered:
+        if e.kind == "audit_path" and (call := calls.get((e.host_id, e.attrs["audit_id"]))) and call.kind == "setuid_bit":
+            e.kind, e.user = "setuid_path", call.user
         if e.kind == "connect_address" and (call := calls.get((e.host_id, e.attrs["audit_id"]))):
             call.dst_ip, call.attrs["port"], e.user = e.dst_ip, e.attrs["port"], call.user
     for e in ordered:

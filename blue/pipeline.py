@@ -10,7 +10,7 @@ import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
 from . import lateral, narrate, patch, responder, simulate, slow
-from .detect import Detector, by_shell, extract, outbound, rules, windows_of
+from .detect import Detector, by_shell, extract, gives_root, outbound, rules, windows_of
 from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
 from .soar import IN_FORCE, MINUTES, Action, Audit, Soar
 from .store import Store
@@ -55,9 +55,9 @@ def vectors(seed, n, kinds=None):
 
 
 def train():
-    X, y, *_ = vectors(1, 1600)
+    X, y, *_ = vectors(1, 4800)
     detector = Detector().fit(X, y)
-    X, y, *_ = vectors(2, 800)
+    X, y, *_ = vectors(2, 2400)
     detector.tune(X, y)
     return detector
 
@@ -189,8 +189,8 @@ class Pipeline:
     def compromised(self, actor, evidence):
         """Machines that may be under an attacker's control, as {name: asset or None}: a company asset that is the
         source or was used to reach the next machine, a host acting without a known remote source, and a host where
-        persistence was set up, an attack command ran or a shell called out. Not every target."""
-        names = {e.host_id for e in evidence if e.kind in PERSISTENCE or e.kind == "process_start" and e.mitre_hint}
+        persistence was set up, root rights were handed out, an attack command ran or a shell called out. Not every target."""
+        names = {e.host_id for e in evidence if e.kind in PERSISTENCE or gives_root(e) or e.kind == "process_start" and e.mitre_hint}
         names |= {e.host_id for e in outbound(evidence) if by_shell(e)}
         names |= {self.name_of_ip(e.src_ip) for e in evidence if e.kind == "auth_ok" and e.src_ip in self.by_ip}
         if actor.startswith("host:"):

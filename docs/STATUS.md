@@ -2,7 +2,7 @@
 
 | Feature | State |
 |---|---|
-| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd and outbound connections) parsers done. Linux and Suricata also read real logs. No real Windows logs yet |
+| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd, sudo rules, setuid files and outbound connections) parsers done. Linux and Suricata also read real logs. No real Windows logs yet |
 | M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. The Windows parts are proven on synthetic logs only |
 | M06-04 triage | Done, with an optional AI summary from a local model. Tested with `llama3.2` (3B) through Ollama |
 | M06-05 confusion matrix and trade-off | Done on synthetic data |
@@ -16,26 +16,48 @@
 ## Real data processed so far
 
 - **Linux (live), first capture:** normal activity and a real attack chain (failed SSH logins -> successful login -> cron backdoor) from the `blue-lab-ubuntu` VM.
-  The attack is flagged as T1110.001 + T1053.003, now as *uncertain*; before the model was retrained for step 2 it was *malicious*. The normal capture raises nothing (it used to raise one false alarm).
-- **Linux (live), second capture:** failed logins, a systemd unit written, and bash opening connections. Flagged *uncertain* as T1110.001 + T1543.002 + T1059.004.
+  The attack is flagged as T1110.001 + T1053.003, now as *malicious* (score 0.59). Earlier versions of the model gave *uncertain*. The normal capture raises nothing (it used to raise one false alarm).
+- **Linux (live), second capture:** failed logins, a systemd unit written, and bash opening connections. Flagged *malicious* (score 0.54) as T1110.001 + T1543.002 + T1059.004; earlier versions gave *uncertain*.
+- **Linux (live), privilege escalation:** `python3 -m lab.privesc_demo` guesses passwords, logs on, opens a root shell through `sudo find`, makes a file setuid and writes a sudo rule file. *Malicious*, score 0.98,
+  T1548.001 + T1548.003 + T1110.001, and still *malicious* (0.89) when judged together with ordinary sudo work done just before. That work alone raised nothing. An earlier model gave the combined session only *uncertain*, and the
+  training data was then corrected (see below), so this session is no longer an independent test.
 - **Windows: none.** Earlier versions of this file called 2,377 Windows events "real". That was wrong: the dataset's own label file says `"synthetic": true`. The events use
   the real event-XML layout, so they do test the parser, but they come from another generator, not from a network.
 - **Windows (live):** not done. No Windows Server ISO is on this machine and there is too little free RAM to run a domain controller beside the other VMs. To collect live Windows logs: build a DC, then pipe `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625,4657,4688,4697,4698,4769} | %{ $_.ToXml() }` (one event per line) into `lab/collect.py`. Do the same for the Sysmon log and for System event 7045.
 
+
 ## Known limits
+
 
 - **All accuracy figures come from synthetic logs** made by `blue/simulate.py`. The real Linux captures above are too few to measure
   accuracy. The figures show the pipeline works, not how it would perform on a real network.
-- **Windows and Linux persistence, commands and shells.** On 1,200 synthetic windows: precision 0.998 and recall 0.938 for *malicious*;
-  recall 0.988 with 5.5% false alarms when *uncertain* counts too. The simulator changed, so these do not compare with earlier figures.
+- **Current figures.** On 1,200 synthetic windows: precision 0.993 and recall 0.960 for *malicious*;
+  recall 0.973 with 4.8% false alarms when *uncertain* counts too. The simulator changed, so these do not compare with earlier figures.
 - **`drift_persist` is no longer an unseen test.** It was first missed in 157 of 200 windows. The rule for programs started from a user-writable folder was added after seeing
   that, so its 200/200 (all *uncertain*) shows the rule works, not that new attacks would be caught.
 - **Missed: `drift_shell`, 0 of 200.** A reverse shell through perl or ruby on port 443 after a valid logon looks like normal traffic. Command matching is by known patterns,
   so an attacker who rewrites the command can avoid it. The Linux rules see only IPv4 connections made by logged-in users, not by services.
+- **Privilege escalation (T1548).** Of 76 synthetic cases in the test set, 75 were *malicious* and 1 *uncertain*. **Missed: `drift_privesc`, 0 of 200.** A root shell typed inside `less`, `vim` or `man` started with sudo leaves only that program's name
+  in the log. A plain `sudo bash`, kernel exploits, setuid changes made through 32-bit system calls, and abuse of setuid programs that were already there are not detected either. Honest use of `find -exec sh` or `chmod u+s` goes to a person.
+- **Endpoint load** (`python3 -m lab.measure_load`, 2-CPU lab VM, 12 alternating rounds, Blue's rules against auditing off, median elapsed time and middle half):
+
+  | Work | Extra time |
+  |---|---|
+  | Start 300 programs | +6% (0 to +12) |
+  | Archive and search files | +5% (-1 to +10) |
+  | 40,000 `chmod` calls, none recorded | +42% (+38 to +56), about 2 µs per call |
+  | 300 connections, all recorded | +38% (+25 to +68), about 55 µs per connection |
+
+  Each recorded connection adds about 740 bytes of log and 0.1 ms of `auditd` CPU time. No record was lost; `auditd` used 3.3 MB. The last two rows are worst cases, not normal work. A server that opens thousands of connections a second
+  as a logged-in user would need a narrower rule. Windows was not measured.
+- **Training needed more data for the extra attack type.** With 1,600 windows, adding T1548 made a shared office raise an alarm on 40 of 40 synthetic days. Training on 4,800 windows, with quiet shared offices among the normal cases,
+  brought it down to 27. The choice of size was made on other random seeds than the test set. Starting the service now takes about 16 seconds of training.
+- **Two shortcuts the model had learned.** The live attack exposed the first: simulated attackers always logged on exactly once, so a second logon alone cut the score of a real attack from 0.93 to 0.31. The second: no simulated
+  attack combined root access with a backdoor, so doing both scored lower than doing one. Both are fixed in `blue/simulate.py`. Other shortcuts of this kind may remain; only real data can show them.
 - **Logon graph.** Found 40/40 synthetic lateral movements and 40/40 of a slower variant (median 0.3 h and 1.0 h), and 0/40 of one slower than its limits. It has not seen
   a real movement. Every route is new on the first day, so expect false alarms until a day of logons is stored. It needs source addresses that match `data/assets.json` to join the steps.
-- **More false alarms from shared addresses and old passwords.** After retraining, a synthetic day behind one shared address raised an alarm in 24 of 40 runs (13 before; 21 with fixed windows), and a device retrying an old password in 9 of 40 (5 before).
-- **The uncertain band is narrow** (0.41 to 0.47), so the model alone rarely says *uncertain*. *Malicious* can therefore mean a score just under 0.5. Automatic blocking still needs 0.9.
+- **More false alarms from shared addresses and old passwords.** A synthetic day behind one shared address raises an alarm in 27 of 40 runs, and a device retrying an old password in 9 of 40.
+- **The *uncertain* band** runs from 0.32 to 0.49, chosen on validation data. It moves when the model is retrained, so *malicious* can mean a score just under 0.5. Automatic blocking still needs 0.9.
 - **Slow guessing against one account, and use of a stolen password, are not detected.** `python3 -m lab.score_auth` shows this on a labelled dataset from another generator.
   That dataset marks itself not eligible for scoring until its labels are reviewed, so no accuracy is quoted from it.
 - **AI summaries can still be wrong.** In one run of `lab.try_ai` with `llama3.2`, the check accepted 7 of 9 and refused 2 for unsupported claims. Reading the 7 found one factual error
@@ -55,7 +77,7 @@
 - **AI in Docker** is not tested. Blue must run where it can reach Ollama.
 - **Windows overlap, so the clock no longer splits an attack.** With fixed five-minute windows, a live attack that crossed a mark dropped from *malicious* to *uncertain*, and a simulated copy raised nothing.
   The logs of a real ten-second attack on the lab VM, moved to each of the 300 possible start seconds, gave *malicious* every time with overlapping windows. Fixed windows missed 3 and gave *uncertain* for 4.
-  On 1,200 synthetic cases starting at random moments, overlapping windows cut the missed attacks from 39 to 14 of 600. False alarms (*uncertain* included) rose from 21 to 33 of 600. An attack lasting
+  On 1,200 synthetic cases starting at random moments, overlapping windows cut the missed attacks from 33 to 16 of 600. False alarms (*uncertain* included) rose from 23 to 25 of 600. An attack lasting
   between about four minutes and several hours can still be split, unless the slow checks or logon graph catch it.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,

@@ -14,7 +14,7 @@ import numpy as np
 import shap
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
-from .normalize import PERSISTENCE
+from .normalize import PERSISTENCE, PRIVILEGE
 
 WINDOW, STEP = 300, 60
 # Shells and raw-socket tools rarely open network connections themselves. A reverse shell does exactly that.
@@ -33,6 +33,8 @@ FEATURES = {
     "dns_unique_ratio": "share of DNS names never repeated",
     "arp_invalid": "invalid ARP packets",
     "sudo_commands": "sudo commands",
+    "sudo_refused": "refused sudo requests",
+    "privilege_changes": "steps that hand out root rights (setuid files, changed sudo rules, sudo commands that open a shell)",
     "persistence_changes": "changes that make code run again later (cron, systemd, Registry, WMI, tasks, services)",
     "suspicious_commands": "Windows command lines typical of attacks",
     "odd_outbound": "outbound connections by a shell or to an unusual port",
@@ -46,6 +48,10 @@ def entropy(text):
 
 def by_shell(e):
     return e.process in SHELLS
+
+
+def gives_root(e):
+    return e.kind in PRIVILEGE or e.kind == "sudo" and bool(e.mitre_hint)
 
 
 def outbound(events):
@@ -68,7 +74,7 @@ def extract(events):
         len({e.attrs["spn"] for e in of("kerberos_tgs") if e.attrs["rc4"]}),
         len(names), mean([entropy(x) for x in labels]), mean([len(x) for x in labels]),
         len(set(names)) / len(names) if names else 0.0,
-        sum(e.attrs["count"] for e in of("arp_invalid")), len(of("sudo")),
+        sum(e.attrs["count"] for e in of("arp_invalid")), len(of("sudo")), len(of("sudo_refused")), sum(map(gives_root, events)),
         sum(e.kind in PERSISTENCE for e in events), sum(bool(e.mitre_hint) for e in of("process_start")),
         sum(by_shell(e) or e.attrs["port"] not in USUAL_PORTS for e in outbound(events)),
         len({e.host_id for e in of("auth_ok") + fails})))))
@@ -120,6 +126,18 @@ def rules(events):
             hits.append((technique, "a WMI event subscription was created, which honest software seldom does", changes))
         elif planted := [e for e in changes if WRITABLE.search(e.attrs.get("value", ""))]:
             hits.append((technique, f"{name} starts a program from a folder that any user can write to", planted))
+    tricks = [e for e in events if e.kind == "sudo" and e.mitre_hint == "T1548.003"]
+    if tricks:
+        hits.append(("T1548.003", f"a command run with sudo can open a root shell or runs a program that any user can replace, {len(tricks)} time(s)", tricks))
+    setuid = [e for e in events if e.kind in ("setuid_bit", "setuid_path") or e.kind == "sudo" and e.mitre_hint == "T1548.001"]
+    if setuid:
+        hits.append(("T1548.001", "a program file was given the setuid bit, so whoever runs it gets the rights of its owner", setuid))
+    changed = [e for e in events if e.kind == "sudoers_write"]
+    if changed and remote and fails:
+        hits.append(("T1548.003", "the sudo rules were changed in a remote session that followed failed logons", fails[-1:] + remote + changed))
+    refused = [e for e in events if e.kind == "sudo_refused"]
+    if len(refused) >= 3:
+        hits.append(("T1548.003", f"sudo refused {len(refused)} requests", refused))
     for technique in dict.fromkeys(e.mitre_hint for e in events if e.kind == "process_start" and e.mitre_hint):
         same = [e for e in events if e.kind == "process_start" and e.mitre_hint == technique]
         hits.append((technique, f"a command line typical of an attack was run {len(same)} time(s)", same))
@@ -138,12 +156,12 @@ PLAIN = {"dns_entropy": "the DNS names looked random", "dns_label_len": "the DNS
 # Technique suggested by the feature that contributed most to an ML-only alert.
 HINT = {"auth_failures": "T1110.003", "failed_users": "T1110.003", "rc4_spns": "T1558.003", "arp_invalid": "T1557.002",
         "dns_queries": "T1071.004", "dns_entropy": "T1071.004", "dns_label_len": "T1071.004",
-        "dns_unique_ratio": "T1071.004", "odd_outbound": "T1059.004", "sudo_commands": "T1548.003"}
+        "dns_unique_ratio": "T1071.004", "odd_outbound": "T1059.004", "sudo_commands": "T1548.003", "sudo_refused": "T1548.003"}
 
 
 def hint(feature, events):
     """Persistence and commands cover several techniques, so the event itself says which one."""
-    kinds = {"persistence_changes": PERSISTENCE, "suspicious_commands": {"process_start"}}.get(feature)
+    kinds = {"persistence_changes": PERSISTENCE, "suspicious_commands": {"process_start"}, "privilege_changes": {*PRIVILEGE, "sudo"}}.get(feature)
     return next((e.mitre_hint for e in events if e.kind in kinds and e.mitre_hint), None) if kinds else HINT.get(feature)
 
 

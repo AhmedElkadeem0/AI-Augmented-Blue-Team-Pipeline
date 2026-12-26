@@ -34,6 +34,11 @@ autoinstall:
       -w /var/spool/cron -p wa -k cron_persist
       -w /etc/systemd/system -p wa -k systemd_persist
       -a always,exit -F arch=b64 -S connect -F saddr_fam=2 -F auid>=1000 -F auid!=unset -k outbound
+      -a never,exit -F arch=b64 -S chmod,fchmod,fchmodat,452 -F exe=/usr/bin/dpkg
+      -a always,exit -F arch=b64 -S chmod,fchmod -F a1&04000 -F success=1 -F auid>=1000 -F auid!=unset -k setuid_bit
+      -a always,exit -F arch=b64 -S fchmodat,452 -F a2&04000 -F success=1 -F auid>=1000 -F auid!=unset -k setuid_bit
+      -w /etc/sudoers -p wa -k sudoers_write
+      -w /etc/sudoers.d -p wa -k sudoers_write
       R
     - sed -i -e 's/^name_format.*/name_format = HOSTNAME/' -e 's/^log_format.*/log_format = ENRICHED/' -e 's/^log_group.*/log_group = adm/' /target/etc/audit/auditd.conf
     - echo '@@VBOX_INSERT_USER_LOGIN@@ ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/90-lab

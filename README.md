@@ -88,8 +88,10 @@ If the slow DNS check flags a site you have reviewed, add it to `data/trusted_do
 
 ## Real lab
 
-`lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd rules for cron, systemd and outbound connections. `python3 -m lab.collect --since <time>`
+`lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd rules for cron, systemd, sudo rules, setuid files and outbound connections. `python3 -m lab.collect --since <time>`
 pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures stay in git-ignored folders.
+
+`python3 -m lab.privesc_demo` runs a harmless privilege escalation on the VM and checks that it is detected. `python3 -m lab.measure_load` measures what the audit rules cost; auditing is off on the VM for part of that minute.
 
 ## Real containment
 
