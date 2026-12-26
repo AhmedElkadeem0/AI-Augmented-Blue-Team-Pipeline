@@ -591,3 +591,10 @@ setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 setInterval(checkAudit, 30000);
 checkAudit();
 store.token ? refresh() : signOut();
+
+// Inside the integrated stack (purple-Ledger) Blue and GRC have these two fixed addresses, and the page links to the other systems.
+if (location.hostname === "127.0.0.1" && ["8421", "8429"].includes(location.port)) {
+  const to = (port, text, name) => h("a", { href: `http://127.0.0.1:${port}/`, className: name, ...(location.port === String(port) && { "aria-current": "true" }) }, text);
+  document.body.prepend(h("nav", { className: "suite", "aria-label": "Systems" }, to(8400, "Command Center", ""), to(8787, "Red", "red"), to(8421, "Blue", "blue"), to(8429, "GRC", "grc")));
+  document.body.classList.add("connected");
+}
