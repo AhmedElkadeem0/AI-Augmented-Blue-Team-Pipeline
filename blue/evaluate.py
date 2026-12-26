@@ -1,9 +1,12 @@
 """M06-05 / E02-01: confusion matrix, threshold trade-off and unseen variants. Run: python -m blue.evaluate"""
 import json
+import random
 
 import numpy as np
 
-from .detect import rules
+from . import simulate
+from .detect import STEP, WINDOW, rules, windows_of
+from .normalize import attribute_actors, normalize
 from .pipeline import ROOT, train, vectors
 
 
@@ -14,6 +17,21 @@ def metrics(y, p):
     return {"TP": tp, "TN": tn, "FP": fp, "FN": fn, "precision": round(precision, 3), "recall": round(recall, 3),
             "f1": round(2 * precision * recall / (precision + recall), 3) if precision + recall else 0.0,
             "accuracy": round((tp + tn) / len(y), 3), "fpr": round(fp / (fp + tn), 3) if fp + tn else None}
+
+
+def any_start(d, step, n=1200):
+    """The other figures give every attack its own window. Here activity starts at a random moment, as in real life."""
+    r, groups, owner, y = random.Random(77), [], [], [i % 2 for i in range(n)]
+    for i in range(n):
+        t, ip = simulate.START + i * 3600 + r.uniform(0, WINDOW), f"10.20.{r.randint(0, 9)}.{r.randint(2, 250)}"
+        _, logs = simulate.malicious(r, t, ip, None) if y[i] else simulate.benign(r, t, ip)
+        for w in windows_of(attribute_actors([normalize(*log) for log in logs]), step):
+            groups.append(w); owner.append(i)
+    malicious, flagged = [False] * n, [False] * n
+    for i, v in zip(owner, d.judge_many(groups)):
+        malicious[i] |= v.label == "malicious"
+        flagged[i] |= v.label != "benign"
+    return {"malicious": metrics(y, malicious), "malicious_or_uncertain": metrics(y, flagged)}
 
 
 def main():
@@ -31,11 +49,15 @@ def main():
     for k in ("drift_tunnel", "drift_spray", "drift_persist", "drift_shell"):
         got = [v.label for v in d.judge_many(vectors(4, 200, [k])[3])]
         report["unseen_variants"][k] = {v: got.count(v) for v in ("malicious", "uncertain", "benign")}
+    report["random_start"] = {"fixed_windows": any_start(d, WINDOW), "overlapping_windows": any_start(d, STEP)}
     (ROOT / "out").mkdir(exist_ok=True)
     (ROOT / "out/evaluation.json").write_text(json.dumps(report, indent=2))
     print(f"thresholds: malicious from {d.high}, uncertain from {d.low}")
     for name, row in [*report["test"].items(), *((f"model_only at {t}", r) for t, r in report["threshold_sweep_model_only"].items())]:
         print(f"{name:34}", *(f"{k}={v}" for k, v in row.items()))
+    for name, rows in report["random_start"].items():
+        for what, row in rows.items():
+            print(f"random start, {name}, {what}:", *(f"{k}={v}" for k, v in row.items()))
     for name, row in [*report["by_kind"].items(), *report["unseen_variants"].items()]:
         print(f"{name:34}", *(f"{k}={v}" for k, v in row.items()))
 

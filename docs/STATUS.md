@@ -34,7 +34,7 @@
   so an attacker who rewrites the command can avoid it. The Linux rules see only IPv4 connections made by logged-in users, not by services.
 - **Logon graph.** Found 40/40 synthetic lateral movements and 40/40 of a slower variant (median 0.3 h and 1.0 h), and 0/40 of one slower than its limits. It has not seen
   a real movement. Every route is new on the first day, so expect false alarms until a day of logons is stored. It needs source addresses that match `data/assets.json` to join the steps.
-- **More false alarms from shared addresses and old passwords.** After retraining, a synthetic day behind one shared address raised an alarm in 21 of 40 runs (13 before), and a device retrying an old password in 9 of 40 (5 before).
+- **More false alarms from shared addresses and old passwords.** After retraining, a synthetic day behind one shared address raised an alarm in 24 of 40 runs (13 before; 21 with fixed windows), and a device retrying an old password in 9 of 40 (5 before).
 - **The uncertain band is narrow** (0.41 to 0.47), so the model alone rarely says *uncertain*. *Malicious* can therefore mean a score just under 0.5. Automatic blocking still needs 0.9.
 - **Slow guessing against one account, and use of a stolen password, are not detected.** `python3 -m lab.score_auth` shows this on a labelled dataset from another generator.
   That dataset marks itself not eligible for scoring until its labels are reviewed, so no accuracy is quoted from it.
@@ -53,8 +53,10 @@
   Seven is too few for a rate. Two of the nine local incidents, including the second one the local model was refused on, were not tried on Qwen. It has not been tried from the analyst screen.
   The program cannot check that the data is synthetic: that is up to the person who turns it on.
 - **AI in Docker** is not tested. Blue must run where it can reach Ollama.
-- **An attack that crosses a five-minute mark can be judged too mildly, or missed.** Windows start at fixed times (:00, :05, :10), so failed logons just before the mark and a backdoor just after it are scored apart.
-  Seen live once: the same scripted attack was *malicious* in three runs and *uncertain* (0.17) in one that ran across 01:10:00. In a simulated copy started nine seconds before the mark, nothing was raised at all. Overlapping windows would fix this; not done yet.
+- **Windows overlap, so the clock no longer splits an attack.** With fixed five-minute windows, a live attack that crossed a mark dropped from *malicious* to *uncertain*, and a simulated copy raised nothing.
+  The logs of a real ten-second attack on the lab VM, moved to each of the 300 possible start seconds, gave *malicious* every time with overlapping windows. Fixed windows missed 3 and gave *uncertain* for 4.
+  On 1,200 synthetic cases starting at random moments, overlapping windows cut the missed attacks from 39 to 14 of 600. False alarms (*uncertain* included) rose from 21 to 33 of 600. An attack lasting
+  between about four minutes and several hours can still be split, unless the slow checks or logon graph catch it.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,
   including held-out variants not used to choose the thresholds. The five-minute windows alone flagged 0/40. Median time to detect was

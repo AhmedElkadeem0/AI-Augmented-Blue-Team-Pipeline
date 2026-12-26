@@ -104,7 +104,7 @@ class Pipeline:
         moves = {a: cs for a, cs in lateral.movements(self.events, self.name_of_ip, self.name_of_host).items()
                  if a in touched or any(id(e) in fresh for c in cs for e in c.evidence)}
         touched |= set(moves)
-        changed, groups = [], [w for (a, _), w in sorted(windows_of(self.events).items()) if a in touched]
+        changed, groups = [], windows_of([e for e in self.events if e.actor in touched])
         judged = list(zip(groups, self.detector.judge_many(groups)))
         campaigns = slow.campaigns(self.events, touched, self.trusted)
         for actor in sorted(touched):
@@ -148,7 +148,7 @@ class Pipeline:
         asset = self.asset_of(evidence)
         techniques = list(dict.fromkeys(t for _, v in chain for t in v.techniques))
         if len(chain) > 1:
-            worst.explanation["reasoning"] += f" Part of {len(chain)} linked windows from the same source."
+            worst.explanation["reasoning"] += f" Several overlapping or linked windows from this source were flagged."
         for _, v in chain:
             if v is not worst and v.explanation["basis"] == "slow":
                 worst.explanation["reasoning"] += " " + v.explanation["reasoning"]

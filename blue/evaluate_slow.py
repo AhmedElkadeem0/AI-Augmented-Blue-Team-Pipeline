@@ -18,7 +18,7 @@ def main(n=40):
         for _ in range(n):       # each campaign is judged alone, so domain rarity cannot leak between them
             ip = f"10.20.{r.randint(0, 9)}.{r.randint(2, 250)}"
             events = attribute_actors([normalize(*log) for log in campaign(r, START, ip, kind)])
-            short = any(v.label != "benign" for v in d.judge_many(list(windows_of(events).values())))
+            short = any(v.label != "benign" for v in d.judge_many(windows_of(events)))
             moves = [c for cs in movements(events, lambda a: names.get(a, a)).values() for c in cs]
             if kind == "day_jump":       # a new route is always reported once, on the first day; count what comes after
                 moves = [c for c in moves if c.completed > START + 86400]

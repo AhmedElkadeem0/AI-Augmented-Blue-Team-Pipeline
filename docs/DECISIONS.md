@@ -12,6 +12,9 @@ logged-in filters matter: without them most of the lab VM's connection records w
 **Rules or ML.** Rules cover signatures with a clear definition: spraying, Kerberoasting, ARP poisoning, known attack
 command lines, a shell that opens a connection itself, and autostart changes that follow failed logons, use a WMI subscription, or start a program from a folder any user can write to. The model covers behaviour without a crisp limit, mainly DNS tunnelling.
 
+**Overlapping windows.** The model and rules judge five minutes at a time, with a new window every minute, so anything up to four minutes long is whole in at least one. Windows that add nothing
+are skipped. Steps of 150, 100 and 60 seconds were compared on synthetic data; 60 missed the fewest attacks at about the same number of false alarms as 100.
+
 **Slow campaigns.** Two checks count per source over hours: accounts that failed and never logged on (8 in 24 h), and
 rarely repeated names under a domain used by at most two clients (20 in 6 h). They are rules, not model features, because the
 model only sees five-minute windows. They ignore how random a name looks, since dictionary words defeat that. A hit is always *uncertain*.

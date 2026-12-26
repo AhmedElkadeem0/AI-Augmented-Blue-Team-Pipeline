@@ -1,11 +1,12 @@
 """M06: rules for known signatures, ML for behaviour, SHAP for the reasons.
 
-Each decision covers one actor in one five-minute window. A score between the
+Each decision covers one actor in one five-minute window. Windows overlap. A score between the
 two thresholds, or a window unlike the training data, is `uncertain`.
 Uncertain results go to a person and can never trigger automatic containment.
 """
 import math
 import re
+from bisect import bisect_left
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -15,7 +16,7 @@ from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 from .normalize import PERSISTENCE
 
-WINDOW = 300
+WINDOW, STEP = 300, 60
 # Shells and raw-socket tools rarely open network connections themselves. A reverse shell does exactly that.
 SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "nc", "ncat", "netcat", "socat", "telnet"}
 # Folders any user can write to. Installed software does not start from here.
@@ -73,11 +74,26 @@ def extract(events):
         len({e.host_id for e in of("auth_ok") + fails})))))
 
 
-def windows_of(events):
-    groups = defaultdict(list)
+def windows_of(events, step=STEP):
+    """Split each actor's events into overlapping windows, one starting every `step` seconds, so that an attack is not cut
+    in two by the clock: anything up to WINDOW - step seconds long is whole in at least one of them. A window whose
+    events all appear in another one is left out. `events` must be in time order."""
+    by_actor = defaultdict(list)
     for e in events:
-        groups[e.actor, int(e.ts // WINDOW)].append(e)
-    return groups
+        by_actor[e.actor].append(e)
+    out = []
+    for mine in by_actor.values():
+        times = [e.ts for e in mine]
+        starts = {n * step for t in times for n in range(int(t // step) - WINDOW // step + 1, int(t // step) + 1)}
+        end = 0
+        for start in sorted(starts):
+            first, last = bisect_left(times, start), bisect_left(times, start + WINDOW)
+            if last > end:      # it holds an event that no earlier window had
+                if out and out[-1][0] is mine[first]:
+                    out.pop()       # same first event, fewer events
+                out.append(mine[first:last])
+                end = last
+    return out
 
 
 def rules(events):

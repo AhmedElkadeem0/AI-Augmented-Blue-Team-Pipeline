@@ -1,12 +1,14 @@
 import json
 import os
+import random
 import unittest
 from unittest.mock import patch
 
 import httpx
 
 from blue import simulate as s
-from blue.detect import Detector
+from blue.detect import Detector, windows_of
+from blue.normalize import attribute_actors, normalize
 from tests.common import detector, pipeline
 
 RUN = "7b0c2f0e-5a0e-4d53-9d0a-0c4110000001"
@@ -130,3 +132,28 @@ class EndToEnd(unittest.TestCase):
             p.ingest(s.scenarios()[0]["linux"])
         self.assertEqual(len((p.out / "outbox.jsonl").read_text().splitlines()), 1)
         self.assertIn("export_failed", (p.out / "audit.jsonl").read_text())
+
+    def test_an_attack_is_not_cut_in_two_by_the_clock(self):
+        for offset in range(0, 301, 15):
+            p, t = pipeline(), s.START + offset
+            p.ingest([s.ssh(t + 3 * n, "u", "10.20.0.9", n == 3, "recon-db") for n in range(4)] + [s.cron(t + 10, "u", "recon-db")])
+            i, = p.incidents.values()
+            self.assertEqual((i["label"], i["techniques"]), ("malicious", ["T1053.003", "T1110.001"]), offset)
+
+    def test_overlapping_windows(self):
+        make = lambda *times: attribute_actors([normalize(*s.logon(s.START + t, "u", "10.20.0.9", True)) for t in times])
+        starts = lambda *times: [[round(e.ts - s.START) for e in w] for w in windows_of(make(*times))]
+        self.assertEqual(starts(10, 20, 299), [[10, 20, 299]])
+        self.assertEqual(starts(290, 310), [[290, 310]])
+        self.assertEqual(starts(10, 400), [[10], [400]])
+        r = random.Random(3)
+        for _ in range(200):
+            events = make(*sorted(r.uniform(0, 2000) for _ in range(r.randint(1, 40))))
+            got = windows_of(events)
+            sets = [{id(e) for e in w} for w in got]
+            self.assertEqual(set().union(*sets), {id(e) for e in events})
+            self.assertFalse(any(a <= b for a in sets for b in sets if a is not b))
+            self.assertTrue(all(w[-1].ts - w[0].ts < 300 for w in got))
+            for e in events:                    # everything within four minutes of an event shares a window with it
+                near = {id(x) for x in events if 0 <= x.ts - e.ts <= 240}
+                self.assertTrue(any(near <= w for w in sets))

@@ -37,10 +37,10 @@ def main(folder=FOLDER):
                 rejected += 1
         events = attribute_actors(events)
         level = Counter()                                    # event -> 0 benign, 1 uncertain, 2 malicious
-        groups = list(windows_of(events).values())
+        groups = windows_of(events)
         for group, v in zip(groups, detector.judge_many(groups)):
             for e in group:
-                level[id(e)] = ["benign", "uncertain", "malicious"].index(v.label)
+                level[id(e)] = max(level[id(e)], ["benign", "uncertain", "malicious"].index(v.label))
         long = [c for found in (slow.campaigns(events, {e.actor for e in events}, frozenset()), movements(events, lambda ip: ip, lambda h: h))
                 for cs in found.values() for c in cs]
         for e in (e for c in long for e in c.evidence):
