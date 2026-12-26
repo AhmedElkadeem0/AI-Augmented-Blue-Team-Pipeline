@@ -93,6 +93,7 @@ inserted as text, control and direction-changing characters are shown as codes, 
 outside server. The page itself needs no token because it holds no data. The token stays in the browser tab until it is closed.
 
 - *Overview first.* It answers what needs a person now, how fast Blue is, and whether logs still arrive. Times are medians, because one slow campaign would distort a mean, and each says how many incidents it covers. There is no trend chart: a few incidents make no trend.
+- *Detection quality.* The page shows the committed results in `data/`, not a live measurement, because no one knows the true answer for live logs. The results carry a fingerprint of the detection code and the thresholds; if either differs from the running detector, the page says so. Misses are listed as openly as catches.
 - *Reasons before buttons.* What happened comes first, then why Blue flagged it, then the decision. On a wide screen the decision sits beside the reasons; on a narrow one it comes after them. The most dangerous open incident is listed first and opened by itself.
 - *Attack timeline.* One entry per stage, with its own log lines. A stage shows only what that technique left behind; the logon between two stages is marked "Not suspicious alone". The evidence sent to GRC is also taken from every stage in turn. It used to be the first eight matching lines, so a later stage could be missing.
 - *Commands before approval.* They come from the same code that runs them, and a test checks that both are equal.

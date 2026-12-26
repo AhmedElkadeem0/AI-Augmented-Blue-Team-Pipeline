@@ -1,11 +1,11 @@
 """E02-01: slow campaigns, with and without the long-window checks. Run: python -m blue.evaluate_slow"""
-import json
 import random
 
+from . import quality
 from .detect import windows_of
 from .lateral import movements
 from .normalize import attribute_actors, normalize
-from .pipeline import ROOT, train
+from .pipeline import train
 from .simulate import SERVERS, SLOW_ATTACKS, SLOW_BENIGN, START, campaign
 from .slow import campaigns
 
@@ -30,8 +30,7 @@ def main(n=40):
             row["median_hours_to_detect"] = round(sorted(waits)[len(waits) // 2] / 3600, 1)
         report[kind] = row
         print(f"{kind:18}", *(f"{k}={v}" for k, v in row.items()))
-    (ROOT / "out").mkdir(exist_ok=True)
-    (ROOT / "out/evaluation_slow.json").write_text(json.dumps({"data": "synthetic, seed 5; counts are campaigns flagged for a person", **report}, indent=2))
+    quality.save("evaluation_slow.json", {"data": "synthetic, seed 5; counts are campaigns flagged for a person", **report})
 
 
 if __name__ == "__main__":

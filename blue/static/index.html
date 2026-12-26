@@ -11,7 +11,7 @@
 <body>
 <header>
   <h1>Blue SOC</h1>
-  <div id="menu" role="navigation" aria-label="Pages" hidden><a href="#overview">Overview</a><a href="#incidents">Incidents</a></div>
+  <div id="menu" role="navigation" aria-label="Pages" hidden><a href="#overview">Overview</a><a href="#incidents">Incidents</a><a href="#quality">Detection quality</a></div>
   <span class="note">Actions are simulated unless marked as a real machine. Lab use only.</span>
   <span id="audit" role="status"></span>
   <button id="signout" type="button" hidden>Sign out</button>
@@ -29,7 +29,8 @@
   <button class="primary">Sign in</button>
 </form>
 
-<main id="overview" hidden></main>
+<main id="overview" class="page" hidden></main>
+<main id="quality" class="page" hidden></main>
 
 <main id="work" hidden>
   <nav aria-label="Incidents">

@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
 from pydantic import BaseModel, Field
 
-from . import narrate, syslog
+from . import narrate, quality, syslog
 from .pipeline import Pipeline, load_assets, train
 
 lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
@@ -116,6 +116,13 @@ def events(batch: Batch):
 def syslog_status():
     """Which devices send logs, and when each was last heard. A silent device may be broken or switched off by an attacker."""
     return state["syslog"].status() if state["syslog"] else {"devices": []}
+
+
+@app.get("/api/v1/quality", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def detection_quality():
+    """What `blue.evaluate` and `blue.evaluate_slow` measured, and whether it still describes the running detector."""
+    p = state["pipeline"]
+    return quality.report(p.detector, p.soar.auto_confidence)
 
 
 @app.get("/api/v1/incidents", dependencies=[needs("BLUE_ANALYST_TOKEN")])

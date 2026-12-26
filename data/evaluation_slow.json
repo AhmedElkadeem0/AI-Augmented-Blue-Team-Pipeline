@@ -1,0 +1,140 @@
+{
+ "code": "ed8dfdea21e8a5fb",
+ "data": "synthetic, seed 5; counts are campaigns flagged for a person",
+ "slow_tunnel": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 40,
+  "either": 40,
+  "median_hours_to_detect": 2.4
+ },
+ "held_out_tunnel": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 40,
+  "either": 40,
+  "median_hours_to_detect": 3.5
+ },
+ "floor_tunnel": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "slow_spray": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 40,
+  "either": 40,
+  "median_hours_to_detect": 2.9
+ },
+ "held_out_spray": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 40,
+  "either": 40,
+  "median_hours_to_detect": 5.2
+ },
+ "floor_spray": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "lateral": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 0,
+  "either": 40,
+  "median_hours_to_detect": 0.3
+ },
+ "held_out_lateral": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 0,
+  "either": 40,
+  "median_hours_to_detect": 1.0
+ },
+ "floor_lateral": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "day_nat": {
+  "campaigns": 40,
+  "short_windows_only": 27,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 27,
+  "median_hours_to_detect": null
+ },
+ "day_stale": {
+  "campaigns": 40,
+  "short_windows_only": 9,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 9,
+  "median_hours_to_detect": null
+ },
+ "day_web": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "day_reverse": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "day_cdn_shared": {
+  "campaigns": 40,
+  "short_windows_only": 1,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 1,
+  "median_hours_to_detect": null
+ },
+ "day_cdn_alone": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 40,
+  "slow_checks_trusting_cdn": 0,
+  "either": 40,
+  "median_hours_to_detect": 2.4
+ },
+ "day_users": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ },
+ "day_jump": {
+  "campaigns": 40,
+  "short_windows_only": 0,
+  "slow_checks": 0,
+  "slow_checks_trusting_cdn": 0,
+  "either": 0,
+  "median_hours_to_detect": null
+ }
+}

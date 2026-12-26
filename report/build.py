@@ -1,13 +1,13 @@
 """Build report/CNC411_Report.pdf from report/report.html. Run: python3 -m blue.evaluate && python3 report/build.py
 
-The measured figures come from out/evaluation.json, so the report cannot drift from the evaluation. Needs Chromium.
+The measured figures come from data/evaluation.json, so the report cannot drift from the evaluation. Needs Chromium.
 """
 import json
 import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).parent
-E = json.loads((HERE.parent / "out/evaluation.json").read_text())
+E = json.loads((HERE.parent / "data/evaluation.json").read_text())
 
 
 def matrix():

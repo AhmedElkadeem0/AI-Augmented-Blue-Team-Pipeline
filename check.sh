@@ -16,8 +16,10 @@ go hosts python3 -m unittest tests.test_hosts
 go narrate python3 -m unittest tests.test_narrate
 go responder python3 -m unittest tests.test_responder
 go timeline python3 -m unittest tests.test_timeline
+go quality python3 -m unittest tests.test_quality
 go syslog python3 -m unittest tests.test_syslog
 go demo python3 -m blue.demo
 bad=0
 for p in $pids; do if wait "${p%%:*}"; then echo "PASS ${p#*:}"; else echo "FAIL ${p#*:} (out/logs/${p#*:}.log)"; bad=1; fi; done
+git diff --quiet -- data/evaluation.json data/evaluation_slow.json 2>/dev/null || echo "NOTE: the measured figures in data/ changed. Review and commit them; the screen shows them."
 exit $bad

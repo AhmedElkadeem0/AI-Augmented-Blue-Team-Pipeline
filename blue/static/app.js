@@ -16,7 +16,7 @@ const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isol
 const drafts = {};          // reasons being typed, so that a refresh never loses them
 const opened = new Set();      // undo sections the analyst opened, kept open across refreshes
 const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
-let findings = [], incidents = [], devices = [], page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
+let findings = [], incidents = [], devices = [], quality = null, page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
 const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
@@ -69,8 +69,8 @@ function signOut() {
   store.clear(); incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
   for (const k in aiErrors) delete aiErrors[k];
-  $("detail").replaceChildren(); $("list").replaceChildren(); $("overview").replaceChildren();
-  $("work").hidden = $("overview").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
+  $("detail").replaceChildren(); $("list").replaceChildren(); $("overview").replaceChildren(); $("quality").replaceChildren(); quality = null;
+  $("work").hidden = $("overview").hidden = $("quality").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
   $("token").focus();
 }
 
@@ -103,7 +103,7 @@ const byUrgency = () => [...incidents].sort((a, b) => pending(b) - pending(a) ||
 // The address after # is a page, or the incident or finding to open.
 function go() {
   const to = location.hash.slice(1);
-  page = !to || to === "overview" ? "overview" : "incidents";
+  page = !to ? "overview" : ["overview", "quality"].includes(to) ? to : "incidents";
   if (page === "incidents" && to !== "incidents") {
     selected = to;
     const i = incidents.find(x => x.incident_id === to);
@@ -114,9 +114,10 @@ function go() {
 }
 
 function draw() {
-  $("overview").hidden = page !== "overview"; $("work").hidden = page === "overview";
+  $("overview").hidden = page !== "overview"; $("quality").hidden = page !== "quality"; $("work").hidden = page !== "incidents";
   for (const a of $("menu").children) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   if (page === "overview") { overview(); return; }
+  if (page === "quality") { showQuality(); return; }
   const order = byUrgency();
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean), found = text => words.every(w => text.toLowerCase().includes(w));
   const list = order.filter(i => (filter === "all" || pending(i)) && found([title(i), i.actor, i.target_asset, i.label, i.incident_id, ...i.mitre_technique_ids].join(" ")));
@@ -195,6 +196,93 @@ function ranked(heading, column, keys, name) {
     h("thead", null, h("tr", null, h("th", null, column), h("th", null, "Incidents, uncertain ones included"))),
     h("tbody", null, rows.slice(0, 8).map(([k, n]) => h("tr", null, h("td", null, name(k)), h("td", null, h("div", { className: "bar" }, h("i", { "aria-hidden": "true", style: `width:${80 * n / top}%` }), String(n))))))) : h("p", null, "None yet."),
     rows.length > 8 ? h("p", { className: "soft" }, `And ${rows.length - 8} more.`) : null);
+}
+
+// The figures only change when the service is replaced, so they are asked for once per sign-in.
+async function showQuality() {
+  if (quality) return;
+  const mine = session;
+  quality = {};
+  $("quality").replaceChildren(h("p", { className: "soft" }, "Loading the measured results."));
+  try {
+    const got = await call("/api/v1/quality");
+    if (mine !== session) return;
+    quality = got;
+    $("quality").replaceChildren(...measured(got));
+  } catch (e) { if (mine === session) { quality = null; $("quality").replaceChildren(h("p", { className: "bad" }, e.message)); } }
+}
+
+const percent = (n, of) => `${(100 * n / of).toFixed(1)}%`;
+const total = r => r.malicious + r.uncertain + r.benign;
+
+function measured(q) {
+  const { attack, normal } = q.matrix, attacks = total(attack), usual = total(normal), seen = attack.malicious + attack.uncertain, alarms = normal.malicious + normal.uncertain;
+  const tile = (name, value, note) => h("div", { className: "tile" }, h("span", null, name), h("b", null, value), h("span", { className: "soft" }, note));
+  const cell = (n, of, name) => h("td", null, h("b", null, String(n)), h("span", { className: "soft" }, `${percent(n, of)}. ${name}`));
+  return [
+    h("h2", null, "How well Blue detects attacks"),
+    h("section", null, h("p", null, h("strong", null, "These are results on simulated logs, not on your live traffic. "), "We wrote both the attacks and the detector, so expect worse results on real attacks. The attacks Blue misses are listed below."),
+      q.current ? null : h("p", { className: "warn" }, "These figures were measured on a different version of the detector than the one running now. Run blue.evaluate and blue.evaluate_slow again.")),
+    h("div", { className: "tiles" },
+      tile("Attacks noticed (recall)", percent(seen, attacks), `${seen} of ${attacks}, uncertain included`),
+      tile("Normal activity flagged", percent(alarms, usual), `${alarms} of ${usual}, uncertain included`),
+      tile("Right when it says malicious (precision)", percent(attack.malicious, attack.malicious + normal.malicious), `${attack.malicious} of ${attack.malicious + normal.malicious}`)),
+    h("section", null, h("h3", null, "Confusion matrix"), h("div", { className: "scroll" }, h("table", { className: "matrix" },
+      h("thead", null, h("tr", null, ["What it really was", "Blue said malicious", "Blue said uncertain", "Blue said nothing"].map(x => h("th", null, x)))),
+      h("tbody", null, h("tr", null, h("td", null, `Attack (${attacks})`), cell(attack.malicious, attacks, "True positive"), cell(attack.uncertain, attacks, "A person decides"), cell(attack.benign, attacks, "Missed: false negative")),
+        h("tr", null, h("td", null, `Normal activity (${usual})`), cell(normal.malicious, usual, "False positive"), cell(normal.uncertain, usual, "A person decides"), cell(normal.benign, usual, "True negative")))))),
+    h("section", null, h("h3", null, "What each part contributes"), h("div", { className: "scroll" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "Method"), ["Attacks missed", "False alarms", "Precision", "Recall", "F1"].map(x => h("th", { className: "n" }, x)))),
+      h("tbody", null, q.methods.map(m => h("tr", null, h("td", null, m.name), [m.FN, m.FP, m.precision.toFixed(3), m.recall.toFixed(3), m.f1.toFixed(3)].map(x => h("td", { className: "n" }, String(x)))))))),
+      h("p", { className: "soft" }, `Each row covers ${attacks} attacks and ${usual} normal cases. The last row lets attacks start at a random moment, as real ones do.`)),
+    tradeoff(q, attacks, usual),
+    h("section", null, h("h3", null, "Results by type of activity"), h("p", { className: "legend soft" }, [["right", "Right"], ["person", "Sent to a person"], ["wrong", "Wrong"]].map(([c, text]) => h("span", null, h("i", { className: `key ${c}` }), text))),
+      results("Attacks like those it was trained on", q.attacks, true), results("New variations it was never trained on, judged five minutes at a time", q.unseen, true),
+      results("Attacks spread over hours, with the slow checks", q.slow, true), results("Normal activity", q.normal, false), results("Normal activity over hours or days", q.normal_days, false)),
+  ];
+}
+
+function results(heading, rows, attack) {
+  const wrong = r => attack ? r.benign : r.malicious, right = r => attack ? r.malicious : r.benign, share = (r, n) => `width:${100 * n / total(r)}%`;
+  const order = [...rows].sort((a, b) => wrong(b) / total(b) - wrong(a) / total(a) || b.uncertain / total(b) - a.uncertain / total(a) || a.name.localeCompare(b.name));
+  return h("div", { className: "scroll" }, h("table", { className: "results" }, h("caption", null, heading),
+    h("thead", null, h("tr", null, h("th", null, "Type"), h("th", null, "Share"), (attack ? ["Malicious", "To a person", "Missed"] : ["Ignored", "To a person", "Called malicious"]).map(x => h("th", { className: "n" }, x)))),
+    h("tbody", null, order.map(r => h("tr", null, h("td", null, r.name),
+      h("td", null, h("div", { className: "split", "aria-hidden": "true" }, [["right", right(r)], ["person", r.uncertain], ["wrong", wrong(r)]].map(([c, n]) => n ? h("i", { className: c, style: share(r, n) }) : null))),
+      [right(r), r.uncertain, wrong(r)].map(n => h("td", { className: "n" }, String(n))))))));
+}
+
+// Both errors of the model for every possible threshold. The slider reads the values, also with the keyboard.
+function tradeoff(q, attacks, usual) {
+  const { threshold: at, missed, false_alarms: alarms } = q.sweep, m = missed.map(n => 100 * n / attacks), f = alarms.map(n => 100 * n / usual);
+  const low = at[0], high = at.at(-1), top = Math.ceil(Math.max(...m, ...f) / 10) * 10, x = t => 100 * (t - low) / (high - low), y = v => 100 * v / top;
+  const line = (values, name) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    el.setAttribute("points", values.map((v, n) => `${x(at[n])},${100 - y(v)}`).join(" ")); el.setAttribute("class", name);
+    return el;
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 100 100"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true");
+  svg.append(line(f, "false"), line(m, "missed"));
+  const now = h("div", { className: "now" }), dots = [h("i", { className: "dot missed" }), h("i", { className: "dot false" })], text = h("p", { role: "status" });
+  const slider = h("input", { id: "try", type: "range", min: 0, max: at.length - 1, step: 1, value: at.indexOf(q.thresholds.malicious), oninput: () => show(+slider.value) });
+  const show = n => {
+    now.style.left = `${x(at[n])}%`;
+    [m, f].forEach((v, k) => { dots[k].style.left = `${x(at[n])}%`; dots[k].style.bottom = `${y(v[n])}%`; });
+    slider.setAttribute("aria-valuetext", `Threshold ${at[n].toFixed(2)}`);
+    text.replaceChildren(h("strong", null, `At ${at[n].toFixed(2)}: `), `${missed[n]} of ${attacks} attacks missed (${percent(missed[n], attacks)}), ${alarms[n]} of ${usual} normal cases flagged (${percent(alarms[n], usual)}).`);
+  };
+  const plot = h("div", { className: "plot", onpointermove: e => {
+    const box = plot.getBoundingClientRect(), n = Math.round((at.length - 1) * (e.clientX - box.left) / box.width);
+    slider.value = Math.min(at.length - 1, Math.max(0, n)); show(+slider.value);
+  } }, [0, top / 2, top].flatMap(v => [h("hr", { style: `bottom:${y(v)}%` }), h("span", { className: "y", style: `bottom:${y(v)}%` }, `${v}%`)]), [.1, .3, .5, .7, .9].map(t => h("span", { className: "x", style: `left:${x(t)}%` }, String(t))),
+    Object.values({ u: ["Uncertain", q.thresholds.uncertain], m: ["Malicious", q.thresholds.malicious], a: ["Acts alone", q.thresholds.automatic] }).map(([name, t], n) => h("div", { className: `limit${t > .7 ? " left" : ""}`, style: `left:${x(t)}%` }, h("span", { style: `top:${n * 16}px` }, `${name} ${t}`))),
+    svg, now, dots);
+  show(+slider.value);
+  return h("section", null, h("h3", null, "The trade-off: missed attacks against false alarms"),
+    h("p", null, "A lower threshold catches more attacks but flags more normal activity. This is the model alone; the rules catch some attacks that it misses."),
+    h("p", { className: "legend soft" }, h("span", null, h("i", { className: "key wrong" }), "Attacks missed"), h("span", null, h("i", { className: "key right" }), "Normal activity flagged")),
+    plot, h("label", { htmlFor: "try" }, "Try a score threshold. This changes nothing in Blue."), slider, text);
 }
 
 const QUIET = 600;      // seconds

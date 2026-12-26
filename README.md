@@ -18,7 +18,7 @@ logs -> normalize.py -> detect.py -> pipeline.py -> soar.py -> GRC record (or ou
 ```sh
 pip install -r requirements.txt
 python3 -m blue.demo        # three multi-stage attacks mixed with normal activity
-python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants
+python3 -m blue.evaluate    # confusion matrix, threshold sweep, unseen variants; run both after changing detection, the screen shows the results
 python3 -m blue.evaluate_slow   # attacks spread over hours
 python3 -m lab.score_auth       # diagnostic on a separate labelled logon dataset, if present
 python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve for the screen
@@ -35,6 +35,7 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
 | `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"analyst": "...", "reason": "..."}` |
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
+| `GET /api/v1/quality` | analyst | Measured detection quality, and whether it still describes the running detector |
 | `GET /api/v1/syslog` | analyst | Which devices send logs, when each was last heard, and lines lost |
 | `GET /api/v1/findings` | analyst | Findings with patch status and test results |
 | `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |
