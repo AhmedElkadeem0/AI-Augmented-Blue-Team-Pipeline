@@ -114,4 +114,4 @@
 - **Finding format.** The handout names the fields but not the layout of `verified_poc` and `chain_steps`. Ours is a proposal to agree with Red.
 - **After a release** the incident is reported to GRC as `open` unless it was marked as recovered, because the contract has no status for "cleaned up" or "false alarm". The reason is
   kept with the action and in the audit log. Releases have no time limit or reminder.
-- The analyst's name is typed in, not verified, because all analysts share one token.
+- Each analyst can have their own token (`python3 -m blue.analysts`), and the audit log takes the name from it. It proves whose token was used, not who held it. Tokens do not expire, there are no roles, and sign-ins are not logged. Names recorded before 2026-12-26 were typed.

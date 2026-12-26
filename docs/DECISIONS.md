@@ -101,6 +101,8 @@ outside server. The page itself needs no token because it holds no data. The tok
 - *Commands before approval.* They come from the same code that runs them, and a test checks that both are equal.
 - *Colours.* Red raised the score and blue lowered it. The pair passes a colour-blindness check in light and dark, and every bar also says so in words.
 
+**Analyst logins.** The name in the audit log comes from the token, never from the request; a name sent by a client is ignored. `.env` holds a SHA-256 fingerprint per person, not the token. A fast hash is enough because the tokens are 32 random bytes; chosen passwords would need a slow one. As soon as one person has a login the shared token stops working, since it would stay a way to act without a name. Used alone, its actions are recorded as "Shared login".
+
 **LLM (OQ-01).** Optional, local through Ollama, and only when an analyst asks. The next-step advice comes from our own ATT&CK notes, never from the model.
 
 - *What it sees.* A short list of facts from our own rules. Log lines, alert titles and domain names are left out, because attackers choose them and could hide instructions in them.

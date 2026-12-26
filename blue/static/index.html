@@ -14,18 +14,16 @@
   <div id="menu" role="navigation" aria-label="Pages" hidden><a href="#overview">Overview</a><a href="#incidents">Incidents</a><a href="#quality">Detection quality</a><a href="#sources">Log sources</a><a href="#activity">Activity</a></div>
   <span class="note">Actions are simulated unless marked as a real machine. Lab use only.</span>
   <span id="audit" role="status"></span>
+  <span id="me"></span>
   <button id="signout" type="button" hidden>Sign out</button>
 </header>
 <p id="problem" role="alert" hidden></p>
 
 <form id="signin" hidden>
   <h2>Sign in</h2>
-  <label for="token">Analyst token</label>
+  <label for="token">Your token</label>
   <input id="token" type="password" autocomplete="off" required>
-  <p class="hint">This is BLUE_ANALYST_TOKEN from the server's .env file. It is kept until you close this tab.</p>
-  <label for="name">Your name</label>
-  <input id="name" autocomplete="name" maxlength="100" required>
-  <p class="hint">Recorded in the audit log with each decision.</p>
+  <p class="hint">Your own token, given to you by whoever runs Blue. Your decisions are recorded under your name, so do not share it. It is kept until you close this tab.</p>
   <button class="primary">Sign in</button>
 </form>
 

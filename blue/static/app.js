@@ -16,7 +16,7 @@ const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isol
 const drafts = {};          // reasons being typed, so that a refresh never loses them
 const opened = new Set();      // undo sections the analyst opened, kept open across refreshes
 const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
-let findings = [], incidents = [], devices = [], quality = null, people = true, wanted = 100, asked = 0, page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
+let findings = [], incidents = [], devices = [], quality = null, me = null, people = true, wanted = 100, asked = 0, page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
 const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
@@ -67,7 +67,7 @@ async function call(path, body) {
 const PAGES = ["overview", "quality", "sources", "activity"];
 function signOut() {
   session++;
-  store.clear(); incidents = []; findings = []; devices = []; shown = "";
+  store.clear(); me = null; $("me").textContent = ""; incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
   for (const k in aiErrors) delete aiErrors[k];
   $("detail").replaceChildren(); $("list").replaceChildren(); $("overview").replaceChildren(); $("quality").replaceChildren(); quality = null;
@@ -83,6 +83,12 @@ async function refresh() {
   busy = true;
   const mine = session;
   try {
+    if (!me) {      // the server says who the token belongs to
+      const who = await call("/api/v1/me");
+      if (mine !== session) return;
+      me = who; $("me").textContent = visible(me.name); $("me").className = me.shared ? "warn" : "";
+      $("me").title = me.shared ? "Everyone uses this token, so decisions cannot be traced to a person." : "";
+    }
     const got = await Promise.all([call("/api/v1/incidents"), call("/api/v1/findings"), call("/api/v1/syslog")]);
     if (mine !== session) return;
     const first = $("menu").hidden;
@@ -496,7 +502,7 @@ async function summarise(id) {
   const mine = session;
   writing.add(id); delete aiErrors[id]; draw();
   try {
-    const updated = await call(`/api/v1/incidents/${encodeURIComponent(id)}/summary`, { analyst: store.name });
+    const updated = await call(`/api/v1/incidents/${encodeURIComponent(id)}/summary`, {});
     if (mine === session) incidents = incidents.map(x => x.incident_id === id ? updated : x);
   } catch (e) { if (mine === session) aiErrors[id] = e.message; }
   writing.delete(id);
@@ -557,20 +563,19 @@ function form(key, choices, timed) {
     if (reason.value.trim().length < 3) { error.textContent = "Write a reason first (at least 3 characters)."; reason.focus(); return; }
     buttons.forEach(b => { b.disabled = true; }); error.textContent = "";
     try {
-      const updated = await call(path, { ...fields, ...(timed && { minutes: Number(minutes.value) }), analyst: store.name, reason: reason.value.trim() });
+      const updated = await call(path, { ...fields, ...(timed && { minutes: Number(minutes.value) }), reason: reason.value.trim() });
       delete drafts[key]; delete drafts[span];
       if (updated.finding) findings = findings.map(x => x.finding.finding_id === updated.finding.finding_id ? updated : x);
       else incidents = incidents.map(x => x.incident_id === updated.incident_id ? updated : x);
       draw(); checkAudit(); refresh();
     } catch (e) { error.textContent = e.message; buttons.forEach(b => { b.disabled = false; }); refresh(); }
   }
-  return h("div", null, h("label", { htmlFor: reason.id }, `Reason, recorded as ${store.name}`), reason, timed ? [h("label", { htmlFor: minutes.id }, "How long, if approved"), minutes] : null, h("div", { className: "buttons" }, buttons), error);
+  return h("div", null, h("label", { htmlFor: reason.id }, `Reason, recorded as ${me.name}`), reason, timed ? [h("label", { htmlFor: minutes.id }, "How long, if approved"), minutes] : null, h("div", { className: "buttons" }, buttons), error);
 }
 
 $("signin").onsubmit = e => {
   e.preventDefault();
-  if (!$("name").value.trim()) { problem("Enter your name."); return; }
-  session++; store.token = $("token").value.trim(); store.name = $("name").value.trim();
+  session++; store.token = $("token").value.trim(); me = null;
   problem(""); refresh();
 };
 $("search").oninput = draw;

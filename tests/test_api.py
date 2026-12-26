@@ -30,12 +30,12 @@ class Api(unittest.TestCase):
             self.assertEqual(len(c.get("/api/v1/sources", headers=analyst).json()["types"]), 5)
             incident = c.get("/api/v1/incidents", headers=analyst).json()[0]
             url = f"/api/v1/incidents/{incident['incident_id']}/actions"
-            ok = {"approve": True, "analyst": "ana", "reason": "confirmed"}
+            ok = {"approve": True, "reason": "confirmed"}
             self.assertEqual(c.post(f"{url}/9/decision", json=ok, headers=analyst).status_code, 404)
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=ingest).status_code, 401)
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=analyst).json()["residual_status"], "contained")
             self.assertEqual(c.post(f"{url}/0/decision", json=ok, headers=analyst).status_code, 409)
-            undo = {"analyst": "ana", "reason": "clean"}
+            undo = {"reason": "clean"}
             for path, body, headers, code in (("9", undo, analyst, 404), ("0", undo, ingest, 401), ("0", {"analyst": "ana"}, analyst, 422), ("0", undo, analyst, 200), ("0", undo, analyst, 409)):
                 r = c.post(f"{url}/{path}/release", json=body, headers=headers)
                 self.assertEqual(r.status_code, code)

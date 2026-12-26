@@ -24,24 +24,27 @@ python3 -m lab.score_auth       # diagnostic on a separate labelled logon datase
 python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve for the screen
 ./check.sh                  # everything, in parallel
 
-cp .env.example .env        # fill in both tokens
+cp .env.example .env        # fill in BLUE_INGEST_TOKEN
+python3 -m blue.analysts "Your Name"   # once per analyst: adds a login and shows its token once
 docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs at /docs
+python3 -m lab.load_demo    # in another terminal: send the demo attacks and mock findings to it
 ```
 
 | Endpoint | Token | Purpose |
 |---|---|---|
 | `POST /api/v1/events` | ingest | `{"batch_id": "...", "logs": [{"source": "windows", "raw": "..."}]}` |
 | `GET /api/v1/incidents` | analyst | Incidents with explanation, brief and actions |
-| `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
-| `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"analyst": "...", "reason": "..."}` |
+| `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "reason": "..."}` |
+| `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"reason": "..."}` |
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
+| `GET /api/v1/me` | analyst | Whose token this is |
 | `GET /api/v1/quality` | analyst | Measured detection quality, and whether it still describes the running detector |
 | `GET /api/v1/sources` | analyst | Log types and inventory machines, with how much each sent |
 | `GET /api/v1/activity` | analyst | The audit log, newest first: `?find=ana&people=true&limit=100` |
 | `GET /api/v1/syslog` | analyst | Which devices send logs, when each was last heard, and lines lost |
 | `GET /api/v1/findings` | analyst | Findings with patch status and test results |
-| `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |
-| `POST /api/v1/incidents/{id}/summary` | analyst | Ask the local AI model for a summary: `{"analyst": "..."}`. Slow |
+| `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"reason": "..."}` |
+| `POST /api/v1/incidents/{id}/summary` | analyst | Ask the local AI model for a summary. Slow |
 | `POST /api/v1/incidents/{id}/recover` | analyst | Confirm recovery, which sets MTTR |
 | `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |

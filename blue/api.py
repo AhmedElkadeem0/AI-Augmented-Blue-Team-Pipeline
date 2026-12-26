@@ -4,7 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Event, Lock, Thread
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
 from pydantic import BaseModel, Field
 
-from . import narrate, quality, syslog
+from . import analysts, narrate, quality, syslog
 from .pipeline import Pipeline, load_assets, train
 
 lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
@@ -35,8 +35,7 @@ def watch(p, stop, every=15):
 
 @asynccontextmanager
 async def start(app):
-    if not (os.getenv("BLUE_ANALYST_TOKEN") and os.getenv("BLUE_INGEST_TOKEN")):
-        raise RuntimeError("Set BLUE_ANALYST_TOKEN and BLUE_INGEST_TOKEN")
+    state["analysts"] = analysts.load()
     state["pipeline"] = Pipeline(train(), load_assets(), persist=True)
     stop = Event()
     if state["pipeline"].soar.devices:
@@ -67,11 +66,21 @@ class Screen(StaticFiles):
         return r
 
 
-def needs(variable):
-    def check(authorization: str = Header("")):
-        if not hmac.compare_digest(authorization.encode(), f"Bearer {os.environ[variable]}".encode()):
-            raise HTTPException(401, "wrong or missing token")
-    return Depends(check)
+def sender(authorization: str = Header("")):
+    if not hmac.compare_digest(authorization.encode(), f"Bearer {os.environ['BLUE_INGEST_TOKEN']}".encode()):
+        raise HTTPException(401, "wrong or missing token")
+
+
+def analyst(authorization: str = Header("")):
+    """The name of the person the token belongs to. It is never taken from the request itself."""
+    kind, _, token = authorization.partition(" ")
+    name = analysts.who(token, state["analysts"]) if kind == "Bearer" else None
+    if name is None:
+        raise HTTPException(401, "wrong or missing token")
+    return name
+
+
+Analyst = Annotated[str, Depends(analyst)]
 
 
 class Log(BaseModel):
@@ -87,17 +96,11 @@ class Batch(BaseModel):
 class Decision(BaseModel):
     approve: bool
     minutes: int = Field(60, ge=1, le=1440)      # how long a real action lasts
-    analyst: str = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=3, max_length=1000)
 
 
 class Release(BaseModel):
-    analyst: str = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=3, max_length=1000)
-
-
-class Request(BaseModel):
-    analyst: str = Field(min_length=1, max_length=100)
 
 
 @app.get("/health")
@@ -106,26 +109,32 @@ def health():
         return {"status": "ok", "audit_intact": state["pipeline"].audit.verify()}
 
 
-@app.post("/api/v1/events", dependencies=[needs("BLUE_INGEST_TOKEN")])
+@app.post("/api/v1/events", dependencies=[Depends(sender)])
 def events(batch: Batch):
     with lock:
         return state["pipeline"].ingest([(x.source, x.raw) for x in batch.logs], batch.batch_id)
 
 
-@app.get("/api/v1/syslog", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/me")
+def me(who: Analyst):
+    """Whose token this is."""
+    return {"name": who, "shared": who == analysts.SHARED}
+
+
+@app.get("/api/v1/syslog", dependencies=[Depends(analyst)])
 def syslog_status():
     """Which devices send logs, and when each was last heard. A silent device may be broken or switched off by an attacker."""
     return state["syslog"].status() if state["syslog"] else {"devices": []}
 
 
-@app.get("/api/v1/sources", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/sources", dependencies=[Depends(analyst)])
 def sources():
     """What arrives, by kind of log and by machine."""
     with lock:
         return state["pipeline"].sources()
 
 
-@app.get("/api/v1/activity", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/activity", dependencies=[Depends(analyst)])
 def activity(find: str = Query("", max_length=200), people: bool = False, limit: int = Query(100, ge=1, le=1000)):
     """The audit log, newest first. Read only: nothing can change or delete an entry here."""
     with lock:
@@ -133,37 +142,37 @@ def activity(find: str = Query("", max_length=200), people: bool = False, limit:
         return audit.read(find, people, limit) | {"intact": audit.verify()}
 
 
-@app.get("/api/v1/quality", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/quality", dependencies=[Depends(analyst)])
 def detection_quality():
     """What `blue.evaluate` and `blue.evaluate_slow` measured, and whether it still describes the running detector."""
     p = state["pipeline"]
     return quality.report(p.detector, p.soar.auto_confidence)
 
 
-@app.get("/api/v1/incidents", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/incidents", dependencies=[Depends(analyst)])
 def incidents():
     with lock:
         p = state["pipeline"]
         return [p.view(i) for i in p.incidents.values()]
 
 
-@app.post("/api/v1/incidents/{incident_id}/actions/{index}/decision", dependencies=[needs("BLUE_ANALYST_TOKEN")])
-def decide(incident_id: str, index: int, d: Decision):
-    return change(incident_id, index, lambda p: p.decide(incident_id, index, d.approve, d.analyst, d.reason, d.minutes))
+@app.post("/api/v1/incidents/{incident_id}/actions/{index}/decision")
+def decide(incident_id: str, index: int, d: Decision, who: Analyst):
+    return change(incident_id, index, lambda p: p.decide(incident_id, index, d.approve, who, d.reason, d.minutes))
 
 
-@app.post("/api/v1/incidents/{incident_id}/actions/{index}/release", dependencies=[needs("BLUE_ANALYST_TOKEN")])
-def release(incident_id: str, index: int, d: Release):
-    return change(incident_id, index, lambda p: p.release(incident_id, index, d.analyst, d.reason))
+@app.post("/api/v1/incidents/{incident_id}/actions/{index}/release")
+def release(incident_id: str, index: int, d: Release, who: Analyst):
+    return change(incident_id, index, lambda p: p.release(incident_id, index, who, d.reason))
 
 
-@app.post("/api/v1/incidents/{incident_id}/recover", dependencies=[needs("BLUE_ANALYST_TOKEN")])
-def recover(incident_id: str, d: Release):
-    return change(incident_id, None, lambda p: p.recover(incident_id, d.analyst, d.reason))
+@app.post("/api/v1/incidents/{incident_id}/recover")
+def recover(incident_id: str, d: Release, who: Analyst):
+    return change(incident_id, None, lambda p: p.recover(incident_id, who, d.reason))
 
 
-@app.post("/api/v1/incidents/{incident_id}/summary", dependencies=[needs("BLUE_ANALYST_TOKEN")])
-def summary(incident_id: str, d: Request):
+@app.post("/api/v1/incidents/{incident_id}/summary")
+def summary(incident_id: str, who: Analyst):
     """Ask the configured model for a summary. The pipeline lock is not held meanwhile, so detection continues."""
     p = state["pipeline"]
     with lock:
@@ -178,12 +187,12 @@ def summary(incident_id: str, d: Request):
         text = narrate.write(lines, p.lookup, p.ai)
     except narrate.Unusable as error:
         with lock:
-            p.audit.write("ai_summary", incident_id=incident_id, analyst=d.analyst, model=p.ai.model, sent_to=p.ai.outside, result=str(error))
+            p.audit.write("ai_summary", incident_id=incident_id, analyst=who, model=p.ai.model, sent_to=p.ai.outside, result=str(error))
         raise HTTPException(502, str(error)) from error
     finally:
         writing.release()
     with lock:
-        attempt(lambda: p.keep_summary(incident_id, lines, d.analyst, text))
+        attempt(lambda: p.keep_summary(incident_id, lines, who, text))
         return p.view(p.incidents[incident_id])
 
 
@@ -204,7 +213,7 @@ def attempt(apply):
         raise HTTPException(409, str(error)) from error
 
 
-@app.post("/api/v1/findings", dependencies=[needs("BLUE_INGEST_TOKEN")])
+@app.post("/api/v1/findings", dependencies=[Depends(sender)])
 def add_finding(finding: dict):
     with lock:
         try:
@@ -214,19 +223,19 @@ def add_finding(finding: dict):
         return {"finding_id": finding["finding_id"], "new": new, "status": state["pipeline"].findings[finding["finding_id"]]["status"]}
 
 
-@app.get("/api/v1/findings", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+@app.get("/api/v1/findings", dependencies=[Depends(analyst)])
 def findings():
     with lock:
         return list(state["pipeline"].findings.values())
 
 
-@app.post("/api/v1/findings/{finding_id}/{what}", dependencies=[needs("BLUE_ANALYST_TOKEN")])
-def change_patch(finding_id: str, what: Literal["patch", "unpatch"], d: Release):
+@app.post("/api/v1/findings/{finding_id}/{what}")
+def change_patch(finding_id: str, what: Literal["patch", "unpatch"], d: Release, who: Analyst):
     with lock:
         p = state["pipeline"]
         if finding_id not in p.findings:
             raise HTTPException(404, "no such finding")
-        attempt(lambda: (p.patch_finding if what == "patch" else p.unpatch_finding)(finding_id, d.analyst, d.reason))
+        attempt(lambda: (p.patch_finding if what == "patch" else p.unpatch_finding)(finding_id, who, d.reason))
         return p.findings[finding_id]
 
 

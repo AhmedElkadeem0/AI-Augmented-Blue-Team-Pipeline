@@ -175,11 +175,12 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 <li><b>Devices.</b> Real actions were carried out on one Linux VM. FortiGate, ASA, Windows and Active Directory commands are generated but were never sent.</li>
 <li><b>Missed attacks.</b> Slow guessing against one account, use of a stolen password, shells that imitate web traffic, and root shells typed inside a program that sudo allows.</li>
 <li><b>False alarms.</b> In day-long simulations, an office behind one shared address raised an alarm on 27 of 40 days, and a device with an old password on 9 of 40.</li>
-<li><b>Accounts.</b> All analysts share one token, so the name in the audit log is typed, not proven.</li></ul>
+<li><b>Accounts.</b> Each analyst has a personal token, which gives the name in the audit log. It proves whose token was used, not who held it. There are no roles, and tokens do not expire.</li></ul>
 <p>With more time we would collect logs from a real domain controller first, then test against the live Red and GRC services.</p>
 
 <h2>8. Deployment and user guide</h2>
-<pre>cp .env.example .env                 # set BLUE_ANALYST_TOKEN and BLUE_INGEST_TOKEN to long random values
+<pre>cp .env.example .env                 # set BLUE_INGEST_TOKEN to a long random value
+python3 -m blue.analysts "Your Name"  # once per analyst: adds a login, shows its token once
 docker compose up --build            # analyst screen: http://127.0.0.1:8411, API docs: /docs
 # Without Docker
 pip install -r requirements.txt
@@ -195,7 +196,7 @@ lab/install_responder.sh && python3 -m lab.contain_demo</pre>
 <pre>curl -X POST http://127.0.0.1:8411/api/v1/events \
   -H "Authorization: Bearer $BLUE_INGEST_TOKEN" -H "Content-Type: application/json" \
   -d '{"batch_id": "b1", "logs": [{"source": "linux", "raw": "2026-12-01T00:00:10+00:00 recon-db sshd[811]: Failed password for user01 from 10.20.0.9 port 50222 ssh2"}]}'
-curl http://127.0.0.1:8411/api/v1/incidents -H "Authorization: Bearer $BLUE_ANALYST_TOKEN"</pre>
+curl http://127.0.0.1:8411/api/v1/incidents -H "Authorization: Bearer $YOUR_TOKEN"</pre>
 <p>One failed logon is normal, so this example is accepted but raises no incident. <code>blue.demo</code> shows full attacks.</p>
 
 <h2 style="break-before: page">9. Division of work</h2>
