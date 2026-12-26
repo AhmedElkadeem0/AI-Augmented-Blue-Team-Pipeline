@@ -90,7 +90,7 @@ recovery is proven by re-test or confirmed by an analyst, and is null until then
 
 **Analyst screen.** Three static files served by the API, with no framework or build step. Attackers write the log text, so it is only ever
 inserted as text, control and direction-changing characters are shown as codes, and the content security policy allows no inline script or
-outside server. The page itself needs no token because it holds no data. The token stays in the browser tab until it is closed.
+outside server. The page itself needs no token because it holds no data. The session stays in the browser tab until it is closed.
 
 - *Overview first.* It answers what needs a person now, how fast Blue is, and whether logs still arrive. Times are medians, because one slow campaign would distort a mean, and each says how many incidents it covers. There is no trend chart: a few incidents make no trend.
 - *Detection quality.* The page shows the committed results in `data/`, not a live measurement, because no one knows the true answer for live logs. The results carry a fingerprint of the detection code and the thresholds; if either differs from the running detector, the page says so. Misses are listed as openly as catches.
@@ -101,7 +101,7 @@ outside server. The page itself needs no token because it holds no data. The tok
 - *Commands before approval.* They come from the same code that runs them, and a test checks that both are equal.
 - *Colours.* Red raised the score and blue lowered it. The pair passes a colour-blindness check in light and dark, and every bar also says so in words.
 
-**Analyst logins.** The name in the audit log comes from the token, never from the request; a name sent by a client is ignored. `.env` holds a SHA-256 fingerprint per person, not the token. A fast hash is enough because the tokens are 32 random bytes; chosen passwords would need a slow one. As soon as one person has a login the shared token stops working, since it would stay a way to act without a name. Used alone, its actions are recorded as "Shared login".
+**Analyst logins.** People sign in with a username and password; scripts use a personal token. The name in the audit log comes from the login, never from the request; a name sent by a client is ignored. `.env` holds a salted scrypt hash of each password, which is slow on purpose because people choose guessable ones. A correct password opens a session for 12 hours, kept in memory, so a restart signs everyone out. Five wrong tries block that name for a minute. So somebody could keep an analyst out by guessing on purpose; the short wait limits this. Tokens are 32 random bytes, so a fast SHA-256 fingerprint is enough for them. As soon as one person has a login the shared token stops working, since it would stay a way to act without a name. Used alone, its actions are recorded as "Shared login".
 
 **LLM (OQ-01).** Optional, local through Ollama, and only when an analyst asks. The next-step advice comes from our own ATT&CK notes, never from the model.
 

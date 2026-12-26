@@ -57,13 +57,25 @@ async function call(path, body) {
   } catch { throw new Error("Can't reach the server. What you see may be out of date."); }
   if (r.status === 401) {
     if (mine === session) signOut();
-    throw new Error("That analyst token was not accepted. Sign in again.");
+    throw new Error("You are signed out. Sign in again.");
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof data.detail === "string" ? `The server refused: ${data.detail}.` : `The server returned an error (${r.status}).`);
   return data;
 }
 
+// A correct password opens a session. The password itself is not kept.
+async function signIn(username, password) {
+  let r;
+  try { r = await fetch("/api/v1/login", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }) }); }
+  catch { throw new Error("Can't reach the server. Check that it is running, then try again."); }
+  const got = await r.json().catch(() => ({}));
+  if (r.status === 429) throw new Error(`Too many wrong tries. Try again in ${r.headers.get("Retry-After") || 60} seconds.`);
+  if (r.status === 401 && String(got.detail).startsWith("your")) throw new Error("Your login has expired. Ask whoever runs the platform for a new one.");
+  if (!r.ok) throw new Error(r.status === 401 ? "Wrong username or password." : `The server returned an error (${r.status}).`);
+  return got.token;
+}
+const goodbye = token => token && fetch("/api/v1/logout", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
 const PAGES = ["overview", "quality", "sources", "activity"];
 function signOut() {
   known_steps = null; arrived.clear(); Object.keys(counted).forEach(k => delete counted[k]);
@@ -75,8 +87,8 @@ function signOut() {
   $("sources").replaceChildren(); $("entries").replaceChildren(); $("find").value = ""; people = true; wanted = 100; asked++;
   $("who-people").setAttribute("aria-pressed", true); $("who-all").setAttribute("aria-pressed", false);
   for (const id of PAGES) $(id).hidden = true;
-  $("work").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
-  $("token").focus();
+  $("work").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("password").value = $("search").value = "";
+  $($("user").value ? "password" : "user").focus();
 }
 
 async function refresh() {
@@ -88,7 +100,7 @@ async function refresh() {
       const who = await call("/api/v1/me");
       if (mine !== session) return;
       me = who; $("me").textContent = visible(me.name); $("me").className = me.shared ? "warn" : "";
-      $("me").title = me.shared ? "Everyone uses this token, so decisions cannot be traced to a person." : "";
+      $("me").title = me.shared ? "Everyone uses this login, so decisions cannot be traced to a person." : "";
     }
     const got = await Promise.all([call("/api/v1/incidents"), call("/api/v1/findings"), call("/api/v1/syslog")]);
     if (mine !== session) return;
@@ -325,6 +337,8 @@ function story_of(e) {
     case "patch_result": return [e.step === "remove" ? `${who || "Someone"} removed the patch for ${e.finding_id}` : `Patch for ${e.finding_id}: ${(PATCH[e.status] || [e.status])[0].toLowerCase()}`, e.step === "remove" ? e.analyst_reason : e.reason];
     case "export_failed": return [`Incident ${id} could not be sent to GRC and was kept locally`, e.error];
     case "ai_summary": return [`${who} asked for an AI summary of incident ${id}`, `Sent to ${e.sent_to || "the local model"}. Result: ${e.result}`];
+    case "signed_in": return [`${who} signed in`];
+    case "sign_in_blocked": return [`Too many wrong passwords for ${e.name}. That login was blocked for a minute`];
     default: return [e.what];
   }
 }
@@ -649,8 +663,10 @@ function form(key, choices, timed) {
 
 $("signin").onsubmit = e => {
   e.preventDefault();
-  session++; store.token = $("token").value.trim(); me = null;
-  problem(""); refresh();
+  const button = $("signin").querySelector("button"), mine = ++session;
+  button.disabled = true; problem(""); me = null;
+  signIn($("user").value, $("password").value).then(token => { if (mine !== session) return; store.token = token; $("password").value = ""; refresh(); })
+    .catch(e => { problem(e.message); $("password").select(); }).finally(() => { button.disabled = false; });
 };
 $("search").oninput = draw;
 $("find").oninput = () => { wanted = 100; load(); };
@@ -659,7 +675,7 @@ for (const who of ["people", "all"]) $(`who-${who}`).onclick = () => {
   $("who-people").setAttribute("aria-pressed", people); $("who-all").setAttribute("aria-pressed", !people);
   load();
 };
-$("signout").onclick = () => { problem(""); signOut(); };
+$("signout").onclick = () => { problem(""); goodbye(store.token); $("user").value = ""; signOut(); };
 window.onhashchange = () => { if (!$("menu").hidden) go(); };
 setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 setInterval(checkAudit, 30000);

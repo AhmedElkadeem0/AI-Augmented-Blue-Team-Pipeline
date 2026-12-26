@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from blue import analysts, api, simulate as s
+from blue import analysts, api, signin, simulate as s
 from tests.common import detector, pipeline
 
 INGEST = {"BLUE_INGEST_TOKEN": "i"}
@@ -80,7 +80,7 @@ class Analysts(unittest.TestCase):
         self.serve(self.settings(), use)
 
     def test_every_analyst_route_needs_a_token(self):
-        open_ = {"/health", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+        open_ = {"/health", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/api/v1/login"}
 
         def use(c, p):
             for route in api.app.routes:
@@ -89,6 +89,47 @@ class Analysts(unittest.TestCase):
                     for method in route.methods - {"HEAD"}:
                         self.assertEqual(c.request(method, path, json={}).status_code, 401, path)
         self.serve(self.settings(), use)
+
+    def test_a_password_opens_a_session_under_that_name(self):
+        self.assertEqual(analysts.set_password("Ana Bell", "first password", self.env), "ana.bell")
+        analysts.set_password("Ana Bell", "correct horse", self.env)      # replaces the line
+        analysts.set_password("Bo", "another secret", self.env)
+        text = self.env.read_text()
+        self.assertEqual((text.count("BLUE_LOGIN_"), "correct horse" in text, self.env.stat().st_mode & 0o777), (2, False, 0o600))
+        for name, password in (("Ana-Bell", "long enough pw"), ("Cy", "short"), ("blue", "long enough pw")):
+            self.assertRaises(ValueError, analysts.set_password, name, password, self.env)
+
+        def use(c, p):
+            enter = lambda u, w: c.post("/api/v1/login", json={"username": u, "password": w})
+            r = enter("ana.bell", "correct horse")
+            h = {"Authorization": f"Bearer {r.json()['token']}"}
+            self.assertEqual(c.get("/api/v1/me", headers=h).json(), {"name": "Ana Bell", "shared": False})
+            self.assertEqual(enter(" Ana  BELL ", "correct horse").status_code, 200)
+            self.assertEqual([enter(u, w).status_code for u, w in (("ana.bell", "first password"), ("ana.bell", "another secret"), ("nobody", "correct horse"), ("shared.login", "old"))], [401] * 4)
+            self.assertEqual(enter("bo", "x").json(), enter("nobody", "x").json())      # the answer does not tell which names exist
+            self.assertEqual(c.get("/api/v1/me", headers={"Authorization": "Bearer old"}).status_code, 401)      # a personal login switches the shared token off
+            self.assertEqual(p.audit.read(people=True)["entries"][0]["analyst"], "Ana Bell")
+            c.post("/api/v1/logout", headers=h)
+            self.assertEqual(c.get("/api/v1/me", headers=h).status_code, 401)
+        self.serve(self.settings(), use)
+
+    def test_guessing_is_slowed_down(self):
+        now, s_, record = [0], None, signin.protect("correct horse")
+        s_ = signin.SignIn(clock=lambda: now[0])
+        for n in range(signin.TRIES):
+            with self.assertRaises(signin.Refused) as e:
+                s_.enter("ana", "wrong", "Ana", record)
+            self.assertEqual((e.exception.wait, e.exception.first), (0, n == signin.TRIES - 1))
+        for name, known in (("Ana", record), (None, None)):
+            with self.assertRaises(signin.Refused) as e:
+                s_.enter("ANA", "correct horse", name, known)
+            self.assertGreater(e.exception.wait, 0)
+        now[0] = signin.WAIT + 1
+        token = s_.enter("ana", "correct horse", "Ana", record)
+        self.assertEqual(s_.who(token, lambda name: record), "Ana")
+        self.assertIsNone(s_.who(token, lambda name: signin.protect("a new password")))      # a new password ends old sessions
+        now[0] += signin.HOURS * 3600 + 1
+        self.assertIsNone(s_.who(token, lambda name: record))
 
 
 if __name__ == "__main__":

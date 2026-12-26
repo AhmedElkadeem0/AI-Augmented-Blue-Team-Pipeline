@@ -26,19 +26,23 @@ python3 -m lab.patch_demo       # patch Red's findings and re-test; add --serve 
 ./check.sh                  # everything, in parallel
 
 cp .env.example .env        # fill in BLUE_INGEST_TOKEN
-python3 -m blue.analysts "Your Name"   # once per analyst: adds a login and shows its token once
+python3 -m blue.analysts password "Your Name"   # once per analyst. "Dana Reed" signs in as dana.reed
 docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs at /docs
 python3 -m lab.load_demo    # in another terminal: send the demo attacks and mock findings to it
 ```
 
-| Endpoint | Token | Purpose |
+An analyst route accepts a session, or a personal token for scripts (`python3 -m blue.analysts "Your Name"`).
+
+| Endpoint | Login | Purpose |
 |---|---|---|
 | `POST /api/v1/events` | ingest | `{"batch_id": "...", "logs": [{"source": "windows", "raw": "..."}]}` |
 | `GET /api/v1/incidents` | analyst | Incidents with explanation, brief and actions |
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "reason": "..."}` |
 | `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"reason": "..."}` |
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
-| `GET /api/v1/me` | analyst | Whose token this is |
+| `POST /api/v1/login` | none | `{"username": "dana.reed", "password": "..."}` opens a session for 12 hours. Five wrong tries block the name for a minute |
+| `POST /api/v1/logout` | analyst | End the session |
+| `GET /api/v1/me` | analyst | Who is signed in |
 | `GET /api/v1/quality` | analyst | Measured detection quality, and whether it still describes the running detector |
 | `GET /api/v1/sources` | analyst | Log types and inventory machines, with how much each sent |
 | `GET /api/v1/activity` | analyst | The audit log, newest first: `?find=ana&people=true&limit=100` |
@@ -47,7 +51,7 @@ python3 -m lab.load_demo    # in another terminal: send the demo attacks and moc
 | `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"reason": "..."}` |
 | `POST /api/v1/incidents/{id}/summary` | analyst | Ask the local AI model for a summary. Slow |
 | `POST /api/v1/incidents/{id}/recover` | analyst | Confirm recovery, which sets MTTR |
-| `GET /` | none | Analyst screen. Asks for the analyst token |
+| `GET /` | none | Analyst screen. Asks for the username and password |
 | `GET /health` | none | Status and audit-chain check |
 
 ## Logs straight from devices (syslog)
@@ -121,7 +125,7 @@ pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures
 ```sh
 lab/install_responder.sh             # once: a restricted account on the lab VM; --remove takes it off again
 python3 -m lab.contain_demo          # attack, detect, approve, prove, undo: about two minutes
-export BLUE_ANALYST_TOKEN=... BLUE_INGEST_TOKEN=...
+export BLUE_INGEST_TOKEN=... BLUE_LOGIN_1=...   # both as in .env
 python3 -m lab.contain_demo --serve  # the same attack, but you decide on the analyst screen (add --port 8498 if 8411 is taken)
 ```
 

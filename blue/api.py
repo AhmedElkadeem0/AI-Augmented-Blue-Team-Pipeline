@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
 from pydantic import BaseModel, Field, model_validator
 
-from . import analysts, narrate, quality, syslog
+from . import analysts, narrate, quality, signin, syslog
 from .pipeline import Pipeline, load_assets, train
 
 lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
@@ -35,7 +35,7 @@ def watch(p, stop, every=15):
 
 @asynccontextmanager
 async def start(app):
-    state["analysts"] = analysts.load()
+    state["analysts"], state["logins"], state["signin"] = analysts.load(), analysts.passwords(), signin.SignIn()
     state["pipeline"] = Pipeline(train(), load_assets(), persist=True)
     stop = Event()
     if state["pipeline"].soar.devices:
@@ -71,10 +71,14 @@ def sender(authorization: str = Header("")):
         raise HTTPException(401, "wrong or missing token")
 
 
+def stored(name):
+    return state["logins"].get(signin.username(name), (None, None))[1]
+
+
 def analyst(authorization: str = Header("")):
-    """The name of the person the token belongs to. It is never taken from the request itself."""
+    """The name of the person who signed in, or whose script token this is. It is never taken from the request itself."""
     kind, _, token = authorization.partition(" ")
-    name = analysts.who(token, state["analysts"]) if kind == "Bearer" else None
+    name = (state["signin"].who(token, stored) or analysts.who(token, state["analysts"])) if kind == "Bearer" else None
     if name is None:
         raise HTTPException(401, "wrong or missing token")
     return name
@@ -109,6 +113,35 @@ class Release(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=signin.LONGEST)
+
+
+@app.post("/api/v1/login")
+def login(x: Login):
+    """A session for the screen. The answer never says whether the name or the password was wrong."""
+    name, record = state["logins"].get(signin.username(x.username), (None, None))
+    try:
+        token = state["signin"].enter(x.username, x.password, name, record)
+    except signin.Refused as problem:
+        if name and problem.first:
+            with lock:
+                state["pipeline"].audit.write("sign_in_blocked", name=name)
+        if problem.wait:
+            raise HTTPException(429, "too many wrong tries", {"Retry-After": str(problem.wait)}) from None
+        raise HTTPException(401, "wrong user name or password") from None
+    with lock:
+        state["pipeline"].audit.write("signed_in", analyst=name)
+    return {"token": token, "name": name, "hours": signin.HOURS}
+
+
+@app.post("/api/v1/logout", dependencies=[Depends(analyst)])
+def logout(authorization: str = Header("")):
+    state["signin"].leave(authorization.partition(" ")[2])
+    return {"signed_out": True}
+
+
 @app.get("/health")
 def health():
     with lock:       # so that a half-written entry is never read as tampering
@@ -123,7 +156,7 @@ def events(batch: Batch):
 
 @app.get("/api/v1/me")
 def me(who: Analyst):
-    """Whose token this is."""
+    """Who is signed in."""
     return {"name": who, "shared": who == analysts.SHARED}
 
 
