@@ -68,12 +68,70 @@ class Check(unittest.TestCase):
 
     def test_retry_then_give_up(self):
         with patch.dict(os.environ, ON), patch.object(narrate.httpx, "post", side_effect=[answer("It was blocked."), answer(GOOD)]) as post:
-            self.assertEqual(narrate.write(FACTS)[0], GOOD)
+            self.assertEqual(narrate.write(FACTS), GOOD)
             self.assertFalse(post.call_args.kwargs["trust_env"])        # a proxy would send the facts elsewhere
         for reply, why in ((answer("It was blocked."), "thrown away"), (answer(None), "no answer"), (httpx.ConnectError("x"), "reached"), (httpx.ReadTimeout("x"), "too long"),
                            (httpx.Response(200, json=[], request=httpx.Request("POST", "http://x")), "no answer")):
             with patch.dict(os.environ, ON), patch.object(narrate.httpx, "post", side_effect=[reply, reply]), self.assertRaisesRegex(narrate.Unusable, why):
                 narrate.write(FACTS)
+
+
+class Qwen(unittest.TestCase):
+    ON = ON | {"AI_PROVIDER": "qwen", "QWEN_BASE_URL": "https://qwen.example/v1/", "QWEN_MODEL": "qwen-plus", "QWEN_API_KEY": "sk-secret"}
+    reply = staticmethod(lambda text, status=200: httpx.Response(status, json={"choices": [{"message": {"content": text}}]}, request=httpx.Request("POST", "http://x")))
+
+    def test_settings(self):
+        with patch.dict(os.environ, self.ON):
+            self.assertEqual(narrate.configured(), ("https://qwen.example/v1", "qwen-plus", "qwen.example"))
+        with patch.dict(os.environ, self.ON | {"AI_PROVIDER": ""}):
+            self.assertIsNone(narrate.configured().outside)         # having a key is not enough to send anything out
+        for bad in ({"QWEN_API_KEY": ""}, {"QWEN_MODEL": ""}, {"QWEN_BASE_URL": "http://qwen.example/v1"}, {"QWEN_BASE_URL": "https://sk-secret@qwen.example"},
+                    {"QWEN_BASE_URL": "https://qwen.example/?key=sk-secret"}, {"AI_PROVIDER": "other"}):
+            with patch.dict(os.environ, self.ON | bad), self.assertRaises(RuntimeError) as caught:
+                narrate.configured()
+            self.assertNotIn("sk-secret", str(caught.exception))
+
+    def test_real_names_never_leave_and_come_back_in_the_answer(self):
+        lines = ["The activity came from 10.20.0.9.", "The target is dc01, a criticality tier 1 asset.", "The verdict is malicious.", "Matching attack techniques: Lateral Movement.",
+                 "Logons moved from machine to machine along connections not seen before: 10.20.0.9 -> HR-Laptop -> dc01, over 0.4 hours.", "Nc itself opened a network connection to 10.20.0.66 port 443."]
+        good = "<think>x</think>Activity from MACHINE-A against machine-d matches lateral movement: logons went through MACHINE-C."
+        for answers, want in (([good], None), ([good.replace("-C", "-Q"), good], None), ([good.replace("-C", "-Q")] * 2, "not in the facts"), (["It was blocked."] * 2, "thrown away")):
+            with patch.dict(os.environ, self.ON), patch.object(narrate.httpx, "post", side_effect=[self.reply(a) for a in answers]) as post:
+                if want:
+                    with self.assertRaisesRegex(narrate.Unusable, want):
+                        narrate.write(lines, ["dc01", "siem"])
+                else:
+                    self.assertEqual(narrate.write(lines, ["dc01", "siem"]), "Activity from 10.20.0.9 against dc01 matches lateral movement: logons went through hr-laptop.")
+                for call in post.call_args_list:
+                    sent = call.kwargs["json"]["messages"][1]["content"].lower()
+                    for name in ("10.20", "dc01", "laptop", "secret"):
+                        self.assertNotIn(name, sent)
+                    self.assertIn("port 443", sent)
+                    self.assertFalse(call.kwargs["trust_env"] or call.kwargs["follow_redirects"])
+
+    def test_every_kind_of_incident_is_disguised(self):
+        p = pipeline()
+        for n, kind in enumerate(("spray", "shell", "winpersist", "roast", "arp", "tunnel", "linux")):
+            p.ingest(next(iter(s.dataset(70 + n, 1, [kind])))[2])
+        p.ingest(s.campaign(random.Random(1), s.START + 9e5, "10.20.0.9", "lateral"))
+        p.ingest([s.ssh(s.START + 2e6 + 60 * n, "u", "fd00::9", True, h) for n, h in enumerate(("alpha", "beta", "gamma", "delta"))])
+        self.assertGreater(len(p.incidents), 7)
+        for i in p.incidents.values():
+            lines = narrate.facts(i)
+            sent = narrate.hide("\n".join(lines), narrate.disguise(lines, p.lookup)).lower()
+            for name in (*p.lookup, *p.by_ip, i["actor"], "10.", "alpha", "delta", "fd00"):
+                self.assertNotIn(name.lower(), sent)
+
+    def test_thinking_that_uses_up_the_limit_is_explained(self):
+        cut = httpx.Response(200, json={"choices": [{"message": {"content": None}, "finish_reason": "length"}]}, request=httpx.Request("POST", "http://x"))
+        with patch.dict(os.environ, self.ON), patch.object(narrate.httpx, "post", side_effect=[cut]), self.assertRaisesRegex(narrate.Unusable, "length limit"):
+            narrate.write(FACTS)
+
+    def test_errors_do_not_show_the_key(self):
+        for reply, why in ((self.reply("", 401), "API key"), (self.reply("", 404), "model"), (self.reply("", 429), "limit"), (self.reply("", 500), "500"), (self.reply("", 302), "302"), (self.reply(None), "no answer"), (httpx.ConnectError("sk-secret"), "reached")):
+            with patch.dict(os.environ, self.ON), patch.object(narrate.httpx, "post", side_effect=[reply]), self.assertRaisesRegex(narrate.Unusable, why) as caught:
+                narrate.write(FACTS)
+            self.assertNotIn("sk-secret", str(caught.exception))
 
 
 class Service(unittest.TestCase):
@@ -107,10 +165,10 @@ class Service(unittest.TestCase):
             i["label"] = "uncertain" if i["label"] == "malicious" else "malicious"
             self.assertIsNone(p.view(i)["ai_summary"])              # the facts changed, so the summary is not shown
             with self.assertRaises(ValueError):
-                p.keep_summary(i["id"], old, "ana", "x", "m")
+                p.keep_summary(i["id"], old, "ana", "x")
             p.ai = None
             self.assertEqual(c.post(path, json={"analyst": "ana"}, headers=analyst).status_code, 409)
-            p.ai = ("x", "m")
+            p.ai = narrate.Provider("http://x", "m", None)
             post.side_effect = httpx.ConnectError("x")
             self.assertEqual(c.post(path, json={"analyst": "ana"}, headers=analyst).status_code, 502)
             self.assertFalse(api.writing.locked())

@@ -1,4 +1,7 @@
-"""M06-04: an optional AI summary of one incident, written by a local Ollama model when an analyst asks for it.
+"""M06-04: an optional AI summary of one incident, written by a language model when an analyst asks for it.
+
+The model is a local one in Ollama. A hosted Qwen model can be chosen instead, for synthetic data only; it gets stand-ins
+for every address and machine name.
 
 The model gets a short list of facts, never logs or text an attacker can choose. Its answer is checked against those
 facts and thrown away if it does not match. It has no influence on detection, containment or the record sent to GRC.
@@ -7,6 +10,7 @@ import hashlib
 import ipaddress
 import os
 import re
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
@@ -37,8 +41,19 @@ class Unusable(Exception):
     """The model could not be reached or its answer failed the check. The message is for the analyst."""
 
 
+class Provider(NamedTuple):
+    url: str
+    model: str
+    outside: str | None      # the outside service that receives the facts, or None for a local model
+
+
 def configured():
-    """(url, model), or None when the feature is off. A setting that would send lab data elsewhere stops startup."""
+    """The chosen provider, or None when the feature is off. A setting that could send lab data out by mistake stops startup."""
+    choice = os.getenv("AI_PROVIDER", "") or "ollama"
+    if choice == "qwen":
+        return qwen()
+    if choice != "ollama":
+        raise RuntimeError("AI_PROVIDER must be ollama, qwen or empty")
     url, model = os.getenv("OLLAMA_URL", "").rstrip("/"), os.getenv("OLLAMA_MODEL", "")
     if not (url and model):
         return None
@@ -52,7 +67,52 @@ def configured():
         raise RuntimeError(f"OLLAMA_URL must point to this machine or a private address, not {host or url!r}")
     if model.lower().endswith("cloud"):
         raise RuntimeError(f"OLLAMA_MODEL {model} runs on Ollama's servers, not here. Choose a local model")
-    return url, model
+    return Provider(url, model, None)
+
+
+def qwen():
+    """Hosted Qwen through its OpenAI-compatible API. Only for synthetic data. No message here may contain the key."""
+    url, model = os.getenv("QWEN_BASE_URL", "").strip().rstrip("/"), os.getenv("QWEN_MODEL", "").strip()
+    if not (url and model and os.getenv("QWEN_API_KEY", "").strip()):
+        raise RuntimeError("AI_PROVIDER=qwen needs QWEN_BASE_URL, QWEN_MODEL and QWEN_API_KEY")
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
+        raise RuntimeError("QWEN_BASE_URL must be a plain https address without a key or other parameters in it")
+    return Provider(url.removesuffix("/chat/completions"), model, parts.hostname)
+
+
+ADDRESS = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w]|\.\d)|(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])", re.I)
+STAND_IN = re.compile(r"\bMACHINE-([A-Z]\b)?", re.I)
+
+
+def disguise(lines, names):
+    """{real name: stand-in} for every address and machine in the facts. `names` are the names in the asset list."""
+    text = "\n".join(lines)
+    source = lines[0].removeprefix("The activity came from ").rstrip(".")
+    found = [source, source.removeprefix("host:"), *ADDRESS.findall(text)]
+    found += [x for line in lines if re.search(r" -> |logged on to \d+ machines", line) for x in re.split(r" -> |, ", re.sub(r", over [\d.]+ hours\.$", "", line.partition(": ")[2])) if x]
+    found += [n for n in names if swap(n, "", text) != text]
+    found = list(dict.fromkeys(x.lower() for x in found))
+    if len(found) > 26:
+        raise Unusable("the incident involves too many machines to disguise")
+    return dict(zip(found, (f"MACHINE-{chr(65 + n)}" for n in range(26))))
+
+
+def swap(name, stand_in, text):
+    return re.sub(rf"(?<![\w-]){re.escape(name)}(?![\w-]|\.\w)", stand_in, text, flags=re.I)
+
+
+def hide(text, names):
+    for name in sorted(names, key=len, reverse=True):
+        text = swap(name, names[name], text)
+    if ADDRESS.search(text):
+        raise Unusable("an address could not be disguised, so nothing was sent")
+    return text
+
+
+def reveal(text, names):
+    real = {v: k for k, v in names.items()}
+    return STAND_IN.sub(lambda m: real.get(m[0].upper(), m[0]), text)
 
 
 def safe(name):
@@ -110,22 +170,46 @@ def problem(text, lines):
     return None
 
 
-def write(lines, seed=1):
-    """Return (text, model). Takes up to a few minutes on a CPU, so never call this while holding the pipeline lock."""
-    url, model = configured()
+def ask(provider, prompt, n):
+    """One request. Returns the raw answer."""
+    if provider.outside:
+        body = {"model": provider.model, "stream": False, "temperature": 0.4 if n else 0, "max_tokens": 2000,      # Qwen thinks before it answers, and that counts too
+                "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]}
+        if provider.outside.endswith("aliyuncs.com"):      # Alibaba's own switch: some Qwen models refuse to answer without it
+            body["enable_thinking"] = False
+        r = httpx.post(f"{provider.url}/chat/completions", timeout=60, trust_env=False, follow_redirects=False, json=body,
+                       headers={"Authorization": f"Bearer {os.environ['QWEN_API_KEY'].strip()}"})
+        if why := {401: "the service refused the API key", 403: "the service refused the API key", 404: "the service does not know this address or model",
+                   429: "the service's usage limit was reached"}.get(r.status_code):
+            raise Unusable(why)
+        if not r.is_success:
+            raise Unusable(f"the service returned an error ({r.status_code})")
+        choice = r.json()["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise Unusable("the model reached its length limit before it finished")
+        return re.sub(r"<think>.*?</think>", "", choice["message"]["content"], flags=re.S)
+    r = httpx.post(f"{provider.url}/api/generate", timeout=TIMEOUT, trust_env=False, json={
+        "model": provider.model, "stream": False, "system": SYSTEM, "prompt": prompt, "keep_alive": "2m",
+        "options": {"temperature": 0.4 if n else 0, "seed": n + 1, "num_predict": 120, "num_ctx": 2048}})
+    r.raise_for_status()
+    return r.json()["response"]
+
+
+def write(lines, names=(), provider=None):
+    """Return the checked text. Takes up to a few minutes on a CPU, so never call this while holding the pipeline lock."""
+    provider = provider or configured()
+    stand_ins = disguise(lines, names) if provider.outside else {}
     prompt, why = "Facts:\n" + "\n".join(f"- {x}" for x in lines) + "\n\nSummary:", ""
     for n in range(TRIES):
+        full = prompt + (f"\n\nYour last summary was refused because {why}. Write a corrected one.\n\nSummary:" if why else "")
         try:
-            r = httpx.post(f"{url}/api/generate", timeout=TIMEOUT, trust_env=False, json={
-                "model": model, "stream": False, "system": SYSTEM, "prompt": prompt + (f"\n\nYour last summary was refused because {why}. Write a corrected one.\n\nSummary:" if why else ""), "keep_alive": "2m",
-                "options": {"temperature": 0.4 if n else 0, "seed": seed + n, "num_predict": 120, "num_ctx": 2048}})
-            r.raise_for_status()
-            text = " ".join(r.json()["response"].split())
+            text = " ".join(ask(provider, hide(full, stand_ins) if provider.outside else full, n).split())
         except httpx.TimeoutException as error:
             raise Unusable("the model took too long") from error
-        except (httpx.HTTPError, KeyError, ValueError, AttributeError, TypeError) as error:
+        except (httpx.HTTPError, KeyError, ValueError, AttributeError, TypeError, IndexError) as error:
             raise Unusable("the model could not be reached or gave no answer") from error
-        why = problem(text, lines)
+        text = reveal(text, stand_ins)
+        why = "it names a machine that is not in the facts" if provider.outside and STAND_IN.search(text) else problem(text, lines)
         if not why:
-            return text, model
+            return text
     raise Unusable(f"the model's text was thrown away because {why}")

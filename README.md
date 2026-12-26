@@ -62,6 +62,16 @@ python3 -m lab.try_ai 3      # print a few summaries to read
 `llama3.2` needs about 2.5 GB of free memory. Inside Docker, `127.0.0.1` is the container itself, so run Blue without Docker for this feature or make Ollama listen on a
 private address the container can reach.
 
+### Hosted Qwen instead (synthetic data only)
+
+Fill in `QWEN_BASE_URL`, `QWEN_MODEL` and `QWEN_API_KEY` in `.env` and set `AI_PROVIDER=qwen`. Facts about an incident then go to that service, with addresses and machine
+names replaced by stand-ins. Do not use it for real logs: the program cannot tell real data from synthetic. Without `AI_PROVIDER=qwen` nothing is sent, even with a key present.
+
+```sh
+set -a; . ./.env; set +a
+AI_PROVIDER=qwen python3 -m lab.try_ai 3      # uses your API credit
+```
+
 ## Saved state
 
 The API keeps incidents, decisions and events in `out/state.db`, so they survive a restart. To start empty, stop the service and move that

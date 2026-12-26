@@ -78,4 +78,6 @@ outside server. The page itself needs no token because it holds no data. The tok
   failed tries the analyst is told why there is no summary. The check cannot prove a sentence true, so the text is always marked as AI-written.
 - *What it can change.* Nothing. It is not used for detection or actions and is not sent to GRC. Each request, answer or refusal is in the audit log. If the facts change, the summary is no longer shown.
 - *Why on request.* On this laptop's CPU one answer takes about 20 to 60 seconds. The first version called the model during log intake, which would have stopped detection for that long per incident.
-- *Where it may run.* Only on this machine or a private address. Ollama's cloud models are refused at startup, since they would send lab data out.
+- *Where it may run.* By default only on this machine or a private address. Ollama's cloud models are refused at startup, since they would send lab data out.
+- *Hosted Qwen.* An option for synthetic data, chosen with its own setting so that a key alone never sends anything. Addresses and machine names are replaced before sending and put
+  back afterwards. If an address cannot be replaced, nothing is sent. Technique names, counts and ports do leave. The screen and the audit log name the service.

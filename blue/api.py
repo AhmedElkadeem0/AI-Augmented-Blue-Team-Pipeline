@@ -108,7 +108,7 @@ def recover(incident_id: str, d: Release):
 
 @app.post("/api/v1/incidents/{incident_id}/summary", dependencies=[needs("BLUE_ANALYST_TOKEN")])
 def summary(incident_id: str, d: Request):
-    """Ask the local model for a summary. The pipeline lock is not held meanwhile, so detection continues."""
+    """Ask the configured model for a summary. The pipeline lock is not held meanwhile, so detection continues."""
     p = state["pipeline"]
     with lock:
         if incident_id not in p.incidents:
@@ -119,15 +119,15 @@ def summary(incident_id: str, d: Request):
     if not writing.acquire(blocking=False):
         raise HTTPException(409, "another summary is being written, so try again in a minute")
     try:
-        text, model = narrate.write(lines)
+        text = narrate.write(lines, p.lookup, p.ai)
     except narrate.Unusable as error:
         with lock:
-            p.audit.write("ai_summary", incident_id=incident_id, analyst=d.analyst, model=p.ai[1], result=str(error))
+            p.audit.write("ai_summary", incident_id=incident_id, analyst=d.analyst, model=p.ai.model, sent_to=p.ai.outside, result=str(error))
         raise HTTPException(502, str(error)) from error
     finally:
         writing.release()
     with lock:
-        attempt(lambda: p.keep_summary(incident_id, lines, d.analyst, text, model))
+        attempt(lambda: p.keep_summary(incident_id, lines, d.analyst, text))
         return p.view(p.incidents[incident_id])
 
 

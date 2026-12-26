@@ -152,8 +152,9 @@ function detail(i) {
 function aiSummary(i) {
   const id = i.incident_id, s = i.ai_summary, working = writing.has(id);
   return [
-    s ? [h("p", null, s.text), h("p", { className: "soft" }, `Written by a local AI model (${s.model}). It can be wrong: check it against the evidence below.`)] :
-      h("p", { className: "soft" }, "Optional. A local AI model rewrites the facts above in plain words. This can take a minute or more, and it changes nothing else."),
+    s ? [h("p", null, s.text), h("p", { className: "soft" }, `Written by ${s.outside ? `an outside AI service (${s.model} at ${s.outside})` : `a local AI model (${s.model})`}. It can be wrong: check it against the evidence below.`)] :
+      h("p", { className: "soft" }, i.ai_outside ? `Optional. This sends the facts above to an outside service, ${i.ai_outside}, with addresses and machine names replaced. Use it only for synthetic data.` :
+        "Optional. A local AI model rewrites the facts above in plain words. This can take a minute or more, and it changes nothing else."),
     h("button", { type: "button", id: `ai-${id}`, disabled: working, onclick: () => summarise(id) }, working ? "Writing the summary…" : s ? "Write it again" : "Write a summary"),
     h("p", { className: "bad", role: "alert" }, aiErrors[id] || ""),
   ].flat();

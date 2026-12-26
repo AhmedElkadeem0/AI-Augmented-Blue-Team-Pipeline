@@ -41,6 +41,17 @@
 - **AI summaries can still be wrong.** In one run of `lab.try_ai` with `llama3.2`, the check accepted 7 of 9 and refused 2 for unsupported claims. Reading the 7 found one factual error
   ("an average of three attempts" where the fact says at most 3) and one that left out a technique. Each took 14 to 37 seconds, or up to about a minute when the model had to load first. Nine is too few for a rate, and
   the check was written while reading the same model's answers. A larger model may do better but needs more memory.
+- **Hosted Qwen compared with local.** The same seven synthetic incidents, read by hand:
+
+  | | Local `llama3.2` (3B) | Hosted `Qwen3.8-27B-FP8` |
+  |---|---|---|
+  | Accepted by the check | 6 of 7 (two tries allowed) | 7 of 7 (one try) |
+  | Accepted with an error or omission | 2 | 0 found |
+  | Time per summary | 15 to 37 s | 3 to 11 s |
+  | Facts leave the machine | No | Yes, with names replaced |
+
+  Seven is too few for a rate. Two of the nine local incidents, including the second one the local model was refused on, were not tried on Qwen. It has not been tried from the analyst screen.
+  The program cannot check that the data is synthetic: that is up to the person who turns it on.
 - **AI in Docker** is not tested. Blue must run where it can reach Ollama.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,

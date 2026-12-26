@@ -366,14 +366,14 @@ class Pipeline:
         with (self.out / "outbox.jsonl").open("a") as f:
             f.write(json.dumps(record) + "\n")
 
-    def keep_summary(self, incident_id, lines, analyst, text, model):
+    def keep_summary(self, incident_id, lines, analyst, text):
         """Save an AI summary, unless the incident changed while the model was writing."""
         incident = self.incidents[incident_id]
         current = narrate.facts(incident) == lines
-        self.audit.write("ai_summary", incident_id=incident_id, analyst=analyst, model=model, result="kept" if current else "incident changed", text=text)
+        self.audit.write("ai_summary", incident_id=incident_id, analyst=analyst, model=self.ai.model, sent_to=self.ai.outside, result="kept" if current else "incident changed", text=text)
         if not current:
             raise ValueError("the incident changed while the summary was being written, so ask again")
-        incident["ai"] = {"text": text, "model": model, "asked_by": analyst, "facts": narrate.digest(lines)}
+        incident["ai"] = {"text": text, "model": self.ai.model, "outside": self.ai.outside, "asked_by": analyst, "facts": narrate.digest(lines)}
         if self.store:
             self.store.save([incident])
 
@@ -384,4 +384,4 @@ class Pipeline:
 
     def view(self, i):
         return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]],
-                                 "recovery": i.get("recovery"), "ai_available": bool(self.ai), "ai_summary": self.ai_summary(i), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}
+                                 "recovery": i.get("recovery"), "ai_available": bool(self.ai), "ai_outside": self.ai and self.ai.outside, "ai_summary": self.ai_summary(i), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}
