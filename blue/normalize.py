@@ -79,25 +79,90 @@ def cisco(line):
 
 
 SECURITY, SYSMON, SERVICES = "Microsoft-Windows-Security-Auditing", "Microsoft-Windows-Sysmon", "Service Control Manager"
+POWERSHELL, KEPT = "Microsoft-Windows-PowerShell", 2000
 # Event IDs repeat between providers, so both are needed. Sysmon IDs need Sysmon; 4688 needs command-line auditing switched on.
 WINDOWS = {(SECURITY, 4624): "auth_ok", (SECURITY, 4625): "auth_fail", (SECURITY, 4769): "kerberos_tgs",
            (SECURITY, 4688): "process_start", (SYSMON, 1): "process_start",
            (SECURITY, 4657): "registry_run", (SYSMON, 13): "registry_run",
            (SYSMON, 19): "wmi_persist", (SYSMON, 20): "wmi_persist", (SYSMON, 21): "wmi_persist",
-           (SECURITY, 4698): "task_create", (SECURITY, 4697): "service_install", (SERVICES, 7045): "service_install"}
+           (SECURITY, 4698): "task_create", (SECURITY, 4697): "service_install", (SERVICES, 7045): "service_install",
+           (POWERSHELL, 4104): "script"}
 # Changes that let code run again later. All are also made by honest administrators and installers.
 PERSISTENCE = {"cron_write": ("T1053.003", "cron"), "systemd_write": ("T1543.002", "a systemd unit"), "registry_run": ("T1547.001", "a Registry autostart key"),
                "wmi_persist": ("T1546.003", "a WMI event subscription"), "task_create": ("T1053.005", "a scheduled task"), "service_install": ("T1543.003", "a Windows service")}
 AUTOSTART = re.compile(r"\\currentversion\\(run|runonce|policies\\explorer\\run)(\\|$)|\\winlogon(\\(shell|userinit))?$|\\image file execution options\\", re.I)
-# Command lines with few honest uses, each with its technique. Compared after removing ^ and quotes, which cmd.exe ignores.
-COMMANDS = [(technique, re.compile(pattern, re.I)) for technique, pattern in (
-    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b.*\s[-/]e(c|n|nc|nco\w*)?\s+[a-z0-9+/=]{16,}"),
-    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b.*(downloadstring|downloadfile|invoke-expression|\biex\b)"),
-    ("T1003.001", r"comsvcs(\.dll)?\W+(minidump|#\+?24)|\blsass\b.*\.dmp|procdump.*\blsass\b"),
-    ("T1490", r"\bvssadmin(\.exe)?\s+delete\s+shadows|\bwmic(\.exe)?\s+shadowcopy\s+delete|\bbcdedit\b.*recoveryenabled\s+no"),
-    ("T1047", r"\bwmic(\.exe)?\b.*\bprocess\s+call\s+create"),
-    ("T1105", r"\bcertutil(\.exe)?\b.*[-/]urlcache|\bbitsadmin(\.exe)?\b.*/transfer"),
-    ("T1136.001", r"\bnet1?(\.exe)?\s+user\b.*\s/add\b"))]
+# Command lines with few honest uses, each with its technique. The parts must follow each other on one line.
+# Compared after removing ^ and quotes, which cmd.exe ignores.
+COMMANDS = [(technique, [re.compile(p, re.I) for p in parts]) for technique, *parts in (
+    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b", r"\s[-/]e(c|n|nc|nco\w*)?\s+[a-z0-9+/=]{16,}"),
+    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b", r"downloadstring|downloadfile|invoke-expression|\biex\b"),
+    ("T1003.001", r"comsvcs(\.dll)?\W+(minidump|#\+?24)"),
+    ("T1003.001", r"\blsass\b", r"\.dmp"),
+    ("T1003.001", r"procdump", r"\blsass\b"),
+    ("T1490", r"\bvssadmin(\.exe)?\s+delete\s+shadows|\bwmic(\.exe)?\s+shadowcopy\s+delete"),
+    ("T1490", r"\bbcdedit\b", r"recoveryenabled\s+no"),
+    ("T1047", r"\bwmic(\.exe)?\b", r"\bprocess\s+call\s+create"),
+    ("T1105", r"\bcertutil(\.exe)?\b", r"[-/]urlcache"),
+    ("T1105", r"\bbitsadmin(\.exe)?\b", r"/transfer"),
+    ("T1136.001", r"\bnet1?(\.exe)?\s+user\b", r"\s/add\b"))]
+
+
+def in_order(line, parts):
+    """The last match if every part is found after the one before it. One pass: joining the parts with .* would let a long hostile line take minutes."""
+    at, m = 0, None
+    for p in parts:
+        if not (m := p.search(line, at)):
+            return None
+        at = m.end()
+    return m
+
+
+def command_hint(text):
+    """(technique, the words that gave it away) or (None, None)."""
+    lines = text.split("\n")
+    return next(((t, m[0][:200]) for t, parts in COMMANDS for line in lines if (m := in_order(line, parts))), (None, None))
+
+
+RUNS_TEXT = r"\b(iex|invoke-expression)\b"
+FETCH_OR_RUN = re.compile(RUNS_TEXT + r"|\b(downloadstring|downloaddata|downloadfile|invoke-webrequest|iwr|invoke-restmethod|irm)\b", re.I)
+# PowerShell writes down the code it is about to run (event 4104), already decoded. Every part of an entry must be in the same piece of code.
+# Compared after removing quotes, backticks and joined strings, which are used to hide words.
+SCRIPTS = [(technique, [re.compile(p, re.I) for p in parts]) for technique, *parts in (
+    ("T1003.001", r"minidumpwritedump|invoke-mimikatz|\bsekurlsa\b|out-minidump"),
+    ("T1558.003", r"invoke-kerberoast|kerberosrequestorsecuritytoken"),
+    ("T1110.003", r"invoke-(domain)?passwordspray"),
+    ("T1562.001", r"amsiinitfailed|amsiscanbuffer|amsiutils"),
+    ("T1562.001", r"set-mppreference\b[^\n;|]{0,200}-disable(realtimemonitoring|behaviormonitoring|ioavprotection|scriptscanning)[\s:]+(\$true|1)\b"),
+    ("T1490", r"win32_shadowcopy", r"\.delete\(|remove-wmiobject|remove-ciminstance"),
+    ("T1546.003", r"__eventfilter|__filtertoconsumerbinding", r"set-wmiinstance|new-ciminstance|\.put\("),
+    ("T1047", r"win32_process\b", r"invoke-wmimethod|invoke-cimmethod|\[wmiclass\]", r"\bcreate\b"),
+    ("T1136.001", r"\bnew-localuser\s+[-$\w]"),
+    ("T1059.001", r"assembly\]::load\(", r"frombase64string"),
+    ("T1059.001", r"\bvirtualalloc", r"createthread|createremotethread|getdelegateforfunctionpointer|writeprocessmemory"),
+    ("T1059.001", r"net\.sockets\.tcpclient", RUNS_TEXT))]
+RAN = {"process_start", "script"}      # kinds whose hint means that code typical of an attack was run
+
+
+def runs_download(text, close=300):
+    """The place where code is downloaded and run at once: the two words stand close together, in either order. One pass."""
+    before = None
+    for m in FETCH_OR_RUN.finditer(text):
+        if before and bool(m[1]) != bool(before[1]) and m.start() - before.end() <= close:
+            return text[before.start():m.end()]
+        before = m
+    return None
+
+
+def script_hint(text):
+    """(technique, the words that gave it away) or (None, None)."""
+    plain = re.sub(r"[\"']\s*\+\s*[\"']|[`^\"']", "", text)
+    for technique, parts in SCRIPTS:
+        found = [p.search(plain) for p in parts]
+        if all(found):
+            return technique, found[0][0][:200]
+    if proof := runs_download(plain):
+        return "T1059.001", proof[:200]
+    return command_hint(plain)
 
 
 WINEVENT_NS = "{http://schemas.microsoft.com/win/2004/08/events/event}"
@@ -130,7 +195,12 @@ def windows_event(event_id, computer, when, data, provider):
     if kind == "process_start":
         command = data.get("CommandLine") or ""
         plain = re.sub(r"[\^\"']", "", command)
-        attrs, hint = {"command": command[:2000]}, next((t for t, p in COMMANDS if p.search(plain)), None)
+        hint, proof = command_hint(plain)
+        attrs = {"command": command[:2000]} | ({"proof": proof} if hint else {})
+    elif kind == "script":
+        text = data["ScriptBlockText"]
+        hint, proof = script_hint(text)
+        attrs = {"path": data.get("Path") or "", "size": len(text)} | ({"proof": proof} if hint else {})
     elif kind == "registry_run":
         key = data.get("TargetObject") or f"{data['ObjectName']}\\{data.get('ObjectValueName', '')}"
         attrs = {"key": key, "value": (data.get("Details") or data.get("NewValue") or "")[:2000]}
@@ -234,6 +304,8 @@ def normalize(source, raw):
         when = iso(p["when"])
     except (KeyError, IndexError, TypeError, ValueError, AttributeError, ET.ParseError) as error:
         raise ParseError(f"{source}: unsupported or malformed log ({type(error).__name__})") from error
+    if p["kind"] == "script" and not p.get("hint"):
+        raw = raw[:KEPT]      # scripts are long and nearly all are harmless
     return Event(when, p.get("src_ip"), p.get("dst_ip"), p.get("host_id"), p.get("user"), p.get("process"),
                  p.get("hint"), raw, source, p["kind"], p.get("attrs", {}),
                  {"exercise_run_id": run[1].lower() if run else None, "attack_stage": int(stage[1]) if stage else None})

@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import analysts, narrate, quality, syslog
 from .pipeline import Pipeline, load_assets, train
@@ -85,7 +85,13 @@ Analyst = Annotated[str, Depends(analyst)]
 
 class Log(BaseModel):
     source: Literal["suricata", "fortigate", "cisco", "windows", "linux"]
-    raw: str = Field(max_length=16384)
+    raw: str = Field(max_length=syslog.longest("windows"))
+
+    @model_validator(mode="after")
+    def short_enough(self):
+        if len(self.raw) > syslog.longest(self.source):
+            raise ValueError("log too long")
+        return self
 
 
 class Batch(BaseModel):

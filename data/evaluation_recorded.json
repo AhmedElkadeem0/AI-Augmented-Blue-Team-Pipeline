@@ -1,5 +1,5 @@
 {
- "code": "ed8dfdea21e8a5fb",
+ "code": "000b5958d9681313",
  "data": "https://github.com/splunk/attack_data at 5950536c6392deaf5332da997ce41c48f4ac4e05",
  "outcomes": {
   "named": "flagged, right technique",
@@ -9,10 +9,10 @@
  },
  "recordings": 125,
  "totals": {
-  "named": 27,
-  "flagged": 2,
-  "missed": 38,
-  "unread": 58
+  "named": 35,
+  "flagged": 8,
+  "missed": 66,
+  "unread": 16
  },
  "malicious": 9,
  "by_technique": {
@@ -23,22 +23,22 @@
    "unread": 1
   },
   "T1047": {
-   "named": 0,
-   "flagged": 0,
+   "named": 2,
+   "flagged": 1,
    "missed": 3,
-   "unread": 3
+   "unread": 0
   },
   "T1053.005": {
    "named": 1,
    "flagged": 1,
-   "missed": 8,
-   "unread": 4
+   "missed": 10,
+   "unread": 2
   },
   "T1059.001": {
-   "named": 8,
-   "flagged": 0,
-   "missed": 7,
-   "unread": 34
+   "named": 13,
+   "flagged": 5,
+   "missed": 30,
+   "unread": 1
   },
   "T1105": {
    "named": 0,
@@ -55,14 +55,14 @@
   "T1136.001": {
    "named": 1,
    "flagged": 0,
-   "missed": 1,
-   "unread": 5
+   "missed": 2,
+   "unread": 4
   },
   "T1490": {
-   "named": 3,
+   "named": 4,
    "flagged": 0,
    "missed": 0,
-   "unread": 3
+   "unread": 2
   },
   "T1543.003": {
    "named": 0,
@@ -85,8 +85,8 @@
   "T1558.003": {
    "named": 1,
    "flagged": 0,
-   "missed": 2,
-   "unread": 2
+   "missed": 4,
+   "unread": 0
   }
  },
  "rows": [
@@ -134,28 +134,34 @@
    "technique": "T1047",
    "recording": "atomic_red_team/4104-cimmethod-windows-powershell.log",
    "events": 57,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 57,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1047"
+   ]
   },
   {
    "technique": "T1047",
    "recording": "atomic_red_team/invokewmiexec_windows-powershell.log",
    "events": 76,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 76,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
   },
   {
    "technique": "T1047",
    "recording": "lateral_movement/wmi_remote_process_powershell.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1047"
+   ]
   },
   {
    "technique": "T1047",
@@ -188,9 +194,9 @@
    "technique": "T1053.005",
    "recording": "atomic_red_team/4104_scheduledtaskcreation.log",
    "events": 4,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 4,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -217,9 +223,9 @@
    "technique": "T1053.005",
    "recording": "atomic_red_team/pwsh_scheduledtask.log",
    "events": 48,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 48,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -264,7 +270,7 @@
    "technique": "T1053.005",
    "recording": "svchost_lolbas_execution_process_spawn/windows-xml.log",
    "events": 588,
-   "events_read": 583,
+   "events_read": 588,
    "outcome": "missed",
    "label": "benign",
    "named": []
@@ -318,18 +324,18 @@
    "technique": "T1059.001",
    "recording": "asyncrat_crypto_pwh_namespace/windows-powershell-xml.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "atomic_red_team/4104-psremoting-windows-powershell.log",
    "events": 8,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 8,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -356,36 +362,38 @@
    "technique": "T1059.001",
    "recording": "atomic_red_team/get_ciminstance_windows-powershell.log",
    "events": 6,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 6,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "atomic_red_team/irm_powershell.log",
    "events": 4,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 4,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "atomic_red_team/start_stop_service_windows-powershell.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "atomic_red_team/win32_scheduledjob_windows-powershell.log",
    "events": 15,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 15,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -447,28 +455,30 @@
    "technique": "T1059.001",
    "recording": "exchange/windows-powershell.log",
    "events": 12,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 12,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "import_applocker_policy/windows-powershell-xml2.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "isinrole_method/isinrole.log/isinrole.log",
    "events": 6,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 6,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1562.001"
+   ]
   },
   {
    "technique": "T1059.001",
@@ -492,18 +502,18 @@
    "technique": "T1059.001",
    "recording": "powershell_browser_cache_access/windows-powershell.log",
    "events": 6,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 6,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_github/powershell_githu_download.log",
    "events": 4,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 4,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -528,187 +538,203 @@
    "technique": "T1059.001",
    "recording": "powershell_remotesigned/windows-powershell-remote-xml.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/credaccess-powershell.log",
    "events": 8,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 8,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/domaingroup.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/domainpolicy.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/domaintrust.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/empire.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 1,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1562.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/enumeration.log",
    "events": 3,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/frombase64string.log",
    "events": 3,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 3,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1003.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/getdc.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/getdomainuser.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/getlocalgroup.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/nettcpconnection.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/pswa_powershell.log",
    "events": 3,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 3,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/reconusingwmi.log",
    "events": 3,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 3,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/reflection.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 1,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/sbl_xml.log",
    "events": 65,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 45,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001",
+    "T1490",
+    "T1558.003"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/single_event_delete_shadowcopy.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 1,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1490"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/streamreader.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/win32process.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "powershell_script_block_logging/windows-powershell-xml.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 2,
+   "outcome": "flagged",
+   "label": "uncertain",
+   "named": [
+    "T1562.001"
+   ]
   },
   {
    "technique": "T1059.001",
    "recording": "snapattack/snapattack.log",
    "events": 26,
-   "events_read": 3,
+   "events_read": 7,
    "outcome": "named",
    "label": "uncertain",
    "named": [
@@ -757,19 +783,21 @@
    "technique": "T1059.001",
    "recording": "vip_env_var_execution/env_vip_pwh_intl.log",
    "events": 23,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 23,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1059.001",
    "recording": "vip_injection_pwh/pwh_net_inline.log",
    "events": 1,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 1,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1059.001"
+   ]
   },
   {
    "technique": "T1105",
@@ -965,9 +993,9 @@
    "technique": "T1136.001",
    "recording": "atomic_red_team/windows-powershell-esxadmins.log",
    "events": 3,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
@@ -1032,10 +1060,12 @@
    "technique": "T1490",
    "recording": "atomic_red_team/shadow-powershell.log",
    "events": 4,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
-   "named": []
+   "events_read": 4,
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1490"
+   ]
   },
   {
    "technique": "T1490",
@@ -1250,18 +1280,18 @@
    "technique": "T1558.003",
    "recording": "powerview-2/windows-powershell.log",
    "events": 2,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 2,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {
    "technique": "T1558.003",
    "recording": "powerview/windows-powershell-xml.log",
    "events": 5,
-   "events_read": 0,
-   "outcome": "unread",
-   "label": null,
+   "events_read": 5,
+   "outcome": "missed",
+   "label": "benign",
    "named": []
   },
   {

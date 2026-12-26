@@ -15,7 +15,7 @@ import shap
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 from . import timeline
-from .normalize import PERSISTENCE, PRIVILEGE
+from .normalize import PERSISTENCE, PRIVILEGE, RAN
 
 WINDOW, STEP = 300, 60
 # Shells and raw-socket tools rarely open network connections themselves. A reverse shell does exactly that.
@@ -37,7 +37,7 @@ FEATURES = {
     "sudo_refused": "refused sudo requests",
     "privilege_changes": "steps that hand out root rights (setuid files, changed sudo rules, sudo commands that open a shell)",
     "persistence_changes": "changes that make code run again later (cron, systemd, Registry, WMI, tasks, services)",
-    "suspicious_commands": "Windows command lines typical of attacks",
+    "suspicious_commands": "Windows command lines and scripts typical of attacks",
     "odd_outbound": "outbound connections by a shell or to an unusual port",
     "hosts_touched": "distinct hosts logged on to",
 }
@@ -76,7 +76,7 @@ def extract(events):
         len(names), mean([entropy(x) for x in labels]), mean([len(x) for x in labels]),
         len(set(names)) / len(names) if names else 0.0,
         sum(e.attrs["count"] for e in of("arp_invalid")), len(of("sudo")), len(of("sudo_refused")), sum(map(gives_root, events)),
-        sum(e.kind in PERSISTENCE for e in events), sum(bool(e.mitre_hint) for e in of("process_start")),
+        sum(e.kind in PERSISTENCE for e in events), sum(e.kind in RAN and bool(e.mitre_hint) for e in events),
         sum(by_shell(e) or e.attrs["port"] not in USUAL_PORTS for e in outbound(events)),
         len({e.host_id for e in of("auth_ok") + fails})))))
 
@@ -139,9 +139,10 @@ def rules(events):
     refused = [e for e in events if e.kind == "sudo_refused"]
     if len(refused) >= 3:
         hits.append(("T1548.003", f"sudo refused {len(refused)} requests", refused))
-    for technique in dict.fromkeys(e.mitre_hint for e in events if e.kind == "process_start" and e.mitre_hint):
-        same = [e for e in events if e.kind == "process_start" and e.mitre_hint == technique]
-        hits.append((technique, f"a command line typical of an attack was run {len(same)} time(s)", same))
+    for technique in dict.fromkeys(e.mitre_hint for e in events if e.kind in RAN and e.mitre_hint):
+        same = [e for e in events if e.kind in RAN and e.mitre_hint == technique]
+        what = "PowerShell code" if any(e.kind == "script" for e in same) else "a command line"
+        hits.append((technique, f"{what} typical of an attack was run {len(same)} time(s)", same))
     shells = [e for e in outbound(events) if by_shell(e)]
     if shells:
         hits.append(("T1059.004", f"{shells[0].process} itself opened a network connection to {shells[0].dst_ip} port {shells[0].attrs['port']}", shells))
@@ -162,7 +163,7 @@ HINT = {"auth_failures": "T1110.003", "failed_users": "T1110.003", "rc4_spns": "
 
 def hint(feature, events):
     """Persistence and commands cover several techniques, so the event itself says which one."""
-    kinds = {"persistence_changes": PERSISTENCE, "suspicious_commands": {"process_start"}, "privilege_changes": {*PRIVILEGE, "sudo"}}.get(feature)
+    kinds = {"persistence_changes": PERSISTENCE, "suspicious_commands": RAN, "privilege_changes": {*PRIVILEGE, "sudo"}}.get(feature)
     return next((e.mitre_hint for e in events if e.kind in kinds and e.mitre_hint), None) if kinds else HINT.get(feature)
 
 

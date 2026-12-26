@@ -29,8 +29,16 @@ def stages(events, hits, techniques):
     return out or [(None, "events that together look unusual", events, False)]
 
 
+def excerpt(e, size=500):
+    """The start of the raw log, or the part with the suspicious code when that lies further on, as it does in a long script."""
+    raw = e.raw_log
+    at = next((i for word in re.findall(r"[\w.-]{5,}", e.attrs.get("proof", "")) if (i := raw.lower().find(word.lower())) >= 0), 0)
+    start = max(0, at - 100) if at > size - 100 else 0
+    return raw[start:start + size]
+
+
 def show(e):
-    return {"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind, "raw_log": e.raw_log[:500]}
+    return {"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind, "raw_log": excerpt(e)}
 
 
 def spread(groups, limit=8):

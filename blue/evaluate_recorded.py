@@ -14,7 +14,7 @@ from .lateral import movements
 from .normalize import ParseError, attribute_actors, normalize
 from .pipeline import train
 from .slow import campaigns
-from .syslog import EVENT, LONGEST, frames, unwrap
+from .syslog import EVENT, frames, longest, unwrap
 
 RECORDINGS = quality.DATA / "recorded" / "windows_attacks.json.gz"
 OUTCOMES = {"named": "flagged, right technique", "flagged": "flagged, another technique or none", "missed": "events read, nothing flagged", "unread": "no event of a kind Blue reads"}
@@ -27,7 +27,7 @@ def read(text):
         if not EVENT.search(data):       # some recordings hold a second copy of the log as plain text
             continue
         total += 1
-        if len(data) > LONGEST:          # the receiver refuses these too
+        if len(data) > longest("windows"):          # the receiver refuses these too
             continue
         try:
             events.append(normalize("windows", unwrap("windows", data.decode("utf-8", "replace"), "recorded")))

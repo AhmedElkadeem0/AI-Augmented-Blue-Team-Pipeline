@@ -130,5 +130,11 @@
   "name": "Lateral Movement over SSH",
   "text": "ssh logon machine to machine new connection",
   "next": "Check authorized_keys and shell history on each machine on the path."
+ },
+ {
+  "id": "T1562.001",
+  "name": "Security Tools Disabled",
+  "text": "defender antivirus amsi disable realtime monitoring",
+  "next": "Turn protection back on and scan the machine."
  }
 ]

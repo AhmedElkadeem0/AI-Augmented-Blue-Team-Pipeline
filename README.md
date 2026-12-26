@@ -63,6 +63,7 @@ lab/forward_logs.sh                      # makes the lab VM send its logs; --rem
 - **All devices:** set the clock to UTC. Prefer TCP: it loses nothing and its sender address is hard to fake.
 - **FortiGate:** the default syslog format. **Cisco:** time stamps with a year (`service timestamps log datetime msec show-timezone year`; ASA: `logging timestamp`), and a host name (`logging origin-id hostname`; ASA: `logging device-id hostname`).
 - **Linux:** rsyslog with `RSYSLOG_ForwardFormat`. **Windows:** a forwarder that sends the event XML. Over TCP an event may cover several lines, as new scheduled tasks do; over UDP send one event per message.
+  To let Blue see PowerShell code, switch on *Turn on PowerShell Script Block Logging* (Group Policy) and forward event 4104.
 
 ## Virtual patches
 

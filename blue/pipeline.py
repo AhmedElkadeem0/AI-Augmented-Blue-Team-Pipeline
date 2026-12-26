@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from . import lateral, narrate, patch, responder, simulate, slow, timeline
 from .detect import Detector, by_shell, extract, gives_root, outbound, rules, windows_of
-from .normalize import PARSERS, PERSISTENCE, ParseError, attribute_actors, iso, normalize
+from .normalize import PARSERS, PERSISTENCE, RAN, ParseError, attribute_actors, iso, normalize
 from .soar import IN_FORCE, MINUTES, SYSTEMS, Action, Audit, Soar
 from .store import Store
 from .triage import brief
@@ -230,7 +230,7 @@ class Pipeline:
         """Machines that may be under an attacker's control, as {name: asset or None}: a company asset that is the
         source or was used to reach the next machine, a host acting without a known remote source, and a host where
         persistence was set up, root rights were handed out, an attack command ran or a shell called out. Not every target."""
-        names = {e.host_id for e in evidence if e.kind in PERSISTENCE or gives_root(e) or e.kind == "process_start" and e.mitre_hint}
+        names = {e.host_id for e in evidence if e.kind in PERSISTENCE or gives_root(e) or e.kind in RAN and e.mitre_hint}
         names |= {e.host_id for e in outbound(evidence) if by_shell(e)}
         names |= {self.name_of_ip(e.src_ip) for e in evidence if e.kind == "auth_ok" and e.src_ip in self.by_ip}
         if actor.startswith("host:"):

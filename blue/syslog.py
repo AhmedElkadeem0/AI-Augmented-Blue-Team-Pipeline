@@ -17,6 +17,13 @@ from socketserver import BaseRequestHandler, StreamRequestHandler, ThreadingTCPS
 from .normalize import PARSERS
 
 LONGEST, BATCH, WAITING, CONNECTIONS = 16384, 2000, 20000, 64
+
+
+def longest(source):
+    """Bytes in one log. PowerShell logs whole pieces of code."""
+    return 4 * LONGEST if source == "windows" else LONGEST
+
+
 PRI = re.compile(r"^<\d{1,3}>")
 EVENT = re.compile(rb"<Event[\s>]")       # the start of a Windows event, not of <EventID> or <EventData>
 RFC5424 = re.compile(r"^1 (\S+) (\S+) (\S+) (\S+) \S+ (?:-|\[.*?\]) ?(.*)$", re.S)
@@ -127,7 +134,7 @@ class Receiver:
             self.count_unknown()
             return False
         self.seen[address] = time.time()
-        if len(data) > LONGEST:
+        if len(data) > longest(source):
             return self.count(address, "too_long")
         item = address, source, unwrap(source, data.decode("utf-8", "replace"), address)
         while not self.stopping.is_set():
@@ -186,6 +193,7 @@ class Receiver:
 def frames(stream, source=None):
     """Split a TCP stream into messages (RFC 6587): `<length> <message>` as FortiGate sends, or one message per line as rsyslog does.
     A Windows event may cover many lines, because a new scheduled task or service carries text with line breaks. It ends at </Event>."""
+    limit = max(4 * LONGEST, 2 * longest(source))      # above the longest log, so that one that is too long is counted and the next is still read
     while first := stream.read(1):
         if first.isdigit() and first != b"0":
             digits = first
@@ -194,23 +202,23 @@ def frames(stream, source=None):
             if c != b" ":
                 return           # not a length: the stream cannot be followed any more
             size = int(digits)
-            if size > 4 * LONGEST:
+            if size > limit:
                 return
             data = stream.read(size)
             if len(data) < size:
                 return
             yield data
         elif first not in b"\r\n\0":
-            line = first + stream.readline(4 * LONGEST)
+            line = first + stream.readline(limit)
             unfinished = source == "windows" and EVENT.search(line) and b"</Event>" not in line
             while unfinished and line.endswith(b"\n"):
-                more = stream.readline(4 * LONGEST)
+                more = stream.readline(limit)
                 if EVENT.search(more):       # the event before it never ended; do not lose this one too
                     yield line
                     line = more
                 else:
                     line += more
-                if not more or len(line) > 4 * LONGEST:
+                if not more or len(line) > limit:
                     return
                 unfinished = b"</Event>" not in more
             if not line.endswith(b"\n"):

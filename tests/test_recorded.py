@@ -14,7 +14,7 @@ class Recorded(unittest.TestCase):
     def test_counts_events_not_lines(self):
         events, total = er.read("LogName=Security\n" + TASK.format(4698) + "\n" + TASK.format(4699))
         self.assertEqual((len(events), total), (1, 2))
-        big = TASK.format(4698).replace("line one", "x" * er.LONGEST)
+        big = TASK.format(4698).replace("line one", "x" * er.longest("windows"))
         self.assertEqual(er.read(big), ([], 1))
 
     def test_outcomes(self):
