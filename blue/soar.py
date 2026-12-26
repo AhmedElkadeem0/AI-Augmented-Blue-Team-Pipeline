@@ -1,12 +1,13 @@
 """M07: vendor-neutral containment behind a safety gate.
 
-This version changes no real device. `execute` updates a simulated enforcement
-table and returns the vendor calls it WOULD make, so the output says "simulated".
+Most actions are simulated: `execute` records them and returns the vendor calls it WOULD make. An action on a machine
+listed in BLUE_RESPONDERS is carried out there for real (see responder.py) and says "enforced". It always needs a person.
 """
 import hashlib
 import ipaddress
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,12 +20,15 @@ PROTECTED = {"10.10.0.1": "gateway", "10.10.0.2": "DNS resolver", "10.10.0.5": "
 PROTECTED_USERS = {"administrator", "krbtgt", "root"}
 USER = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")      # nothing a shell or PowerShell could interpret
 
+IN_FORCE = {"simulated", "enforced"}
+MINUTES = 60      # how long a real action lasts unless the analyst chooses otherwise
+
 
 @dataclass
 class Action:
     intent: str                    # block_ip | disable_user | isolate_host
     target: str
-    status: str = "proposed"       # simulated | pending_approval | refused | rejected | released
+    status: str = "proposed"       # simulated | enforced | expired | pending_approval | refused | rejected | released
     gate_reason: str = ""
     approved_by: str | None = None
     vendor_calls: list = field(default_factory=list)
@@ -33,6 +37,11 @@ class Action:
     release_reason: str = ""
     release_calls: list = field(default_factory=list)
     released_at_event: float | None = None      # log time of the newest evidence when it was released
+    device: str | None = None      # the asset on which this is carried out for real, or None if it is simulated
+    expires_at: float | None = None
+    confirmed_at: float | None = None      # when the machine last showed that the action is in force
+    packets: int = 0               # packets the machine has stopped because of it
+    device_problem: str = ""
 
 
 def siem_for(address):
@@ -117,7 +126,8 @@ class Audit:
 
 
 class Soar:
-    def __init__(self, audit, auto_confidence=0.9):
+    def __init__(self, audit, auto_confidence=0.9, devices=None):
+        self.devices = devices or {}
         self.audit, self.auto_confidence = audit, auto_confidence
         self.enforced = set()
         self.released = set()      # targets a person set free: only a person may act on them again
@@ -139,8 +149,17 @@ class Soar:
             return "outside the lab networks"
         return f"protected infrastructure: {PROTECTED[address]}" if address in PROTECTED else None
 
+    def device_for(self, a, asset):
+        """The real machine this action is carried out on. A source address is blocked on the machine it attacked."""
+        name = asset and asset["asset_id"]
+        device = self.devices.get(name)
+        if not device or a.intent == "isolate_host" and a.address != device.host or a.intent not in ("block_ip", "isolate_host"):
+            return None
+        return name
+
     def submit(self, a, asset, label, confidence, explanation, assets_by_ip):
         refused = self.refuse_reason(a)
+        a.device = self.device_for(a, asset)
         waits = [why for bad, why in (
             (label != "malicious", "the detection is uncertain"),
             (confidence < self.auto_confidence, f"confidence {confidence:.2f} is below {self.auto_confidence}"),
@@ -149,6 +168,7 @@ class Soar:
             (asset is not None and asset["criticality_tier"] <= 2, f"{asset and asset['asset_id']} is a Tier {asset and asset['criticality_tier']} asset"),
             (a.intent == "disable_user", "disabling an account is high impact"),
             (a.intent == "isolate_host", "isolating a host can cause an outage"),
+            (a.device is not None, "it changes a real machine"),
             ((a.intent, a.target) in self.released, "a person released it earlier"),
             (a.target in assets_by_ip, "the source address belongs to a company asset")) if bad]
         if refused:
@@ -161,22 +181,38 @@ class Soar:
         self.audit.write("gate", intent=a.intent, target=a.target, status=a.status, reason=a.gate_reason, explanation=explanation.get("reasoning"))
         return a
 
-    def execute(self, a):
+    def execute(self, a, minutes=MINUTES):
         if why := self.refuse_reason(a):
             raise PermissionError(why)
+        if a.device:
+            if a.device not in self.devices:
+                raise ValueError(f"no connection to {a.device} is configured")
+            command, left = self.devices[a.device].apply(a, minutes)
+            a.vendor_calls, a.status, a.device_problem = [f"{a.device}: blue-contain {command}"], "enforced", ""
+            a.confirmed_at = time.time()
+            a.expires_at = a.confirmed_at + left
+            self.enforced.add((a.intent, a.target))
+            self.released.discard((a.intent, a.target))
+            return
         a.vendor_calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(a) or []]
         self.enforced.add((a.intent, a.target))
         self.released.discard((a.intent, a.target))
         a.status = "simulated"
 
-    def decide(self, a, approve, analyst, reason):
+    def decide(self, a, approve, analyst, reason, minutes=MINUTES):
         if a.status != "pending_approval":
             raise ValueError(f"action is {a.status}, not pending")
         if not reason.strip():
             raise ValueError("a reason is required")
-        a.approved_by = analyst if approve else None
+        if approve and a.device:       # on record before the machine changes, in case the answer never comes
+            self.audit.write("device_change", intent=a.intent, target=a.target, device=a.device, minutes=minutes, analyst=analyst)
         if approve:
-            self.execute(a)
+            try:
+                self.execute(a, minutes)
+            except ValueError as error:
+                self.audit.write("device_failed", intent=a.intent, target=a.target, device=a.device, error=str(error))
+                raise
+            a.approved_by = analyst
         else:
             a.status = "rejected"
         self.audit.write("human_decision", intent=a.intent, target=a.target, approved=approve, analyst=analyst, reason=reason)
@@ -184,11 +220,16 @@ class Soar:
     def release(self, actions, analyst, reason):
         """Take one enforced action back. `actions` are all records of it: the device holds one block, however many incidents asked."""
         first = actions[0]
-        if any(a.status != "simulated" for a in actions):
+        if any(a.status not in IN_FORCE for a in actions):
             raise ValueError(f"action is {first.status}, not in force")
         if not reason.strip():
             raise ValueError("a reason is required")
-        calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(first, undo=True) or []]
+        if first.device:
+            if first.device not in self.devices:
+                raise ValueError(f"no connection to {first.device} is configured")
+            calls = [f"{first.device}: blue-contain {self.devices[first.device].undo(first)}"]
+        else:
+            calls = [f"{name}: {call}" for name, driver in DRIVERS.items() for call in driver(first, undo=True) or []]
         for a in actions:
             a.status, a.released_by, a.release_reason, a.release_calls = "released", analyst, reason, list(calls)
         self.enforced.discard((first.intent, first.target))

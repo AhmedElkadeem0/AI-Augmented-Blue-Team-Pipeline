@@ -9,10 +9,10 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import lateral, narrate, patch, simulate, slow
+from . import lateral, narrate, patch, responder, simulate, slow
 from .detect import Detector, by_shell, extract, outbound, rules, windows_of
 from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
-from .soar import Action, Audit, Soar
+from .soar import IN_FORCE, MINUTES, Action, Audit, Soar
 from .store import Store
 from .triage import brief
 from datetime import datetime, timezone
@@ -71,7 +71,7 @@ class Pipeline:
         self.lookup = {a[key].split(".invalid")[0].lower(): a for a in assets for key in ("asset_id", "hostname")}
         self.by_ip = {a["ip_or_url"]: a for a in assets}
         self.audit = Audit(self.out / "audit.jsonl")
-        self.soar = Soar(self.audit)
+        self.soar = Soar(self.audit, devices=responder.devices())
         self.events, self.incidents, self.batches = [], {}, {}
         self.contract = validator("incident.schema.json")
         self.findings, self.finding_contract = {}, validator("findings.schema.json")
@@ -81,7 +81,7 @@ class Pipeline:
         if self.store:
             self.events, self.incidents, self.batches, self.findings = self.store.load()
             past = [(a.status, (a.intent, a.target)) for i in self.incidents.values() for a in i["actions"]]
-            self.soar.enforced = {what for status, what in past if status == "simulated"}
+            self.soar.enforced = {what for status, what in past if status in IN_FORCE}
             self.soar.released = {what for status, what in past if status == "released"} - self.soar.enforced
 
         if self.waf:
@@ -212,9 +212,9 @@ class Pipeline:
                     return events[i - 1].ts
         return events[-1].ts
 
-    def decide(self, incident_id, index, approve, analyst, reason):
+    def decide(self, incident_id, index, approve, analyst, reason, minutes=MINUTES):
         incident = self.incidents[incident_id]
-        self.soar.decide(incident["actions"][index], approve, analyst, reason)
+        self.soar.decide(incident["actions"][index], approve, analyst, reason, minutes)
         self.settle(incident)
         if self.store:
             self.store.save([incident])      # before the export, which can wait on the network
@@ -224,7 +224,7 @@ class Pipeline:
         """Undo an action in every incident that relies on it, so that none claims a block that is gone."""
         chosen = self.incidents[incident_id]["actions"][index]
         held = [(i, a) for i in self.incidents.values() for a in i["actions"]
-                if a is chosen or (a.status == "simulated" and (a.intent, a.target) == (chosen.intent, chosen.target))]
+                if a is chosen or (a.status in IN_FORCE and (a.intent, a.target, a.device) == (chosen.intent, chosen.target, chosen.device))]
         self.soar.release([chosen] + [a for _, a in held if a is not chosen], analyst, reason)
         for i, a in held:
             a.released_at_event = i["last"]
@@ -234,6 +234,46 @@ class Pipeline:
             self.store.save(affected)
         for i in affected:
             self.export(i)
+
+    def ask_devices(self):
+        """What each real machine enforces now. Slow, so call it without the lock and pass the result to `check_devices`."""
+        found, start = {}, time.time()
+        for name, device in self.soar.devices.items():
+            try:
+                found[name] = device.run("status")
+            except responder.DeviceError as error:
+                found[name] = str(error)
+        return start, found
+
+    def check_devices(self, answer):
+        """Compare our records with the machines. An action that ended there is no longer called contained, and a person is asked again.
+        Only that is saved and sent to GRC: a new packet count is not news."""
+        start, found = answer
+        changed = {}
+        for i in self.incidents.values():
+            for a in [a for a in i["actions"] if a.status == "enforced" and a.confirmed_at < start]:      # not one that took effect while we were asking
+                now, state = found.get(a.device, "this machine is no longer configured"), None
+                over = start >= a.expires_at
+                if isinstance(now, str):
+                    a.device_problem = now
+                    if not over:       # unknown, not gone: the machine keeps the rule without us
+                        continue
+                elif state := self.soar.devices[a.device].state(a, now):
+                    a.confirmed_at, a.expires_at, a.packets, a.device_problem = start, start + state[0], state[1], ""
+                    continue
+                a.status = "expired"
+                a.release_reason = "The approved time is over." if over else "The rule disappeared from the machine before its time, for example after a restart."
+                self.soar.enforced.discard((a.intent, a.target))
+                self.audit.write("device_ended", incident_id=i["id"], intent=a.intent, target=a.target, device=a.device, reason=a.release_reason, packets=a.packets)
+                if not i.get("recovery"):
+                    host = self.assets.get(a.target) if a.intent == "isolate_host" else i["asset"]
+                    i["actions"].append(self.soar.submit(Action(a.intent, a.target, address=a.address), host, i["label"], i["confidence"], i["explanation"], self.by_ip))
+                changed[i["id"]] = i
+        for i in changed.values():
+            self.settle(i)
+        if changed:
+            self.keep(list(changed.values()))
+        return len(changed)
 
     def recover(self, incident_id, analyst, reason):
         """A person confirms that the affected system is clean and back in service. This stops the MTTR clock."""
@@ -337,20 +377,21 @@ class Pipeline:
         return changed
 
     def settle(self, incident):
-        states = [a.status for a in incident["actions"]]
-        incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if incident.get("recovery") or states and set(states) == {"simulated"}
+        states = list({(a.intent, a.target): a.status for a in incident["actions"]}.values())      # the latest one counts
+        incident["residual"] = ("pending_approval" if "pending_approval" in states else "contained" if incident.get("recovery") or states and set(states) <= IN_FORCE
                                 else "rejected" if "rejected" in states and "released" not in states else "open")
         if incident["residual"] == "contained" and incident["mttc"] is None and not incident.get("recovery"):
             incident["mttc"] = round(max(0.0, time.time() - incident["opened"]), 4)
 
     def record(self, i):
-        simulated = any(a.status in ("simulated", "released") for a in i["actions"])
+        done = [a for a in i["actions"] if a.status in IN_FORCE | {"released", "expired"}]
+        mode = "enforced" if any(a.device for a in done) else "simulated" if done else "none"
         r = {"incident_id": i["id"], "exercise_run_id": i["run"], "target_asset": i["asset"]["asset_id"] if i["asset"] else "unknown",
              "mitre_technique_id": i["techniques"][0] if i["techniques"] else "unknown", "mttd_sec": round(max(0, i["detected"] - i["first"]), 3),
              "mttc_sec": i["mttc"], "mttr_sec": (i.get("recovery") or {}).get("mttr"),
              "containment_action": "; ".join(f"{a.intent}:{a.target}={a.status}" for a in i["actions"]) or "none",
              "residual_status": i["residual"], "mitre_technique_ids": i["techniques"], "detected_at_utc": iso(datetime.fromtimestamp(i["detected"], timezone.utc)),
-             "confidence": i["confidence"], "explanation": i["explanation"], "execution_mode": "simulated" if simulated else "none"}
+             "confidence": i["confidence"], "explanation": i["explanation"], "execution_mode": mode}
         self.contract.validate(r)
         return r
 

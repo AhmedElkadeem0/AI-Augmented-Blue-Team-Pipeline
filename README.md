@@ -3,7 +3,8 @@
 Reads FortiGate, Cisco, Suricata, Windows/AD and Linux logs, detects attacks with rules and machine learning,
 explains each alert, and contains threats behind a safety gate. Lab use only.
 
-**Containment is simulated.** The system prints the vendor calls it would make. No device is changed.
+**Containment is simulated unless you connect a lab machine.** By default the system prints the vendor calls it would make. On the lab VM it can block an address or isolate the
+machine for real, after a person approves (see [Real containment](#real-containment)).
 Virtual patches are real, but only on the lab WAF in this repository.
 
 ```
@@ -89,5 +90,17 @@ If the slow DNS check flags a site you have reviewed, add it to `data/trusted_do
 
 `lab/create_vm.sh <ubuntu-server.iso>` builds an isolated Ubuntu VM at 192.168.56.20 with auditd rules for cron, systemd and outbound connections. `python3 -m lab.collect --since <time>`
 pulls its logs and Suricata's, then runs the pipeline on them. Keys and captures stay in git-ignored folders.
+
+## Real containment
+
+```sh
+lab/install_responder.sh             # once: a restricted account on the lab VM; --remove takes it off again
+python3 -m lab.contain_demo          # attack, detect, approve, prove, undo: about two minutes
+export BLUE_ANALYST_TOKEN=... BLUE_INGEST_TOKEN=...
+python3 -m lab.contain_demo --serve  # the same attack, but you decide on the analyst screen
+```
+
+For the normal service, set `BLUE_RESPONDERS=recon-db=192.168.56.20` and give that asset the same address in `data/assets.json`. Run Blue without Docker for this: its image has no SSH client.
+The demo needs the image from `docker compose build` for its attacker.
 
 Design answers: [docs/DECISIONS.md](docs/DECISIONS.md). What is done and missing: [docs/STATUS.md](docs/STATUS.md).

@@ -1,0 +1,51 @@
+#!/bin/sh
+# The only program Blue's responder account may run on a lab machine. It owns one nftables table and nothing else.
+# Every rule expires in the kernel by itself, so a mistake or a crash of Blue cannot cut the machine off for good.
+#   block IP MINUTES | unblock IP | isolate MINUTES | reconnect | status
+set -euf
+SIEM=192.168.56.1        # Blue itself. Never blocked, and still reachable when the machine is isolated.
+MAX=1440
+fail() { echo "blue-contain: $1" >&2; exit 2; }
+[ $# -eq 1 ] || fail "expects one argument"
+case $1 in *[!a-z0-9.\ ]*) fail "unexpected characters";; esac
+set -- $1
+
+minutes() { case $1 in ''|*[!0-9]*|0*|?????*) fail "bad duration";; esac; [ "$1" -le $MAX ] || fail "too long"; }
+address() {
+  echo "$1" | grep -Eqx '192\.168\.56\.([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])' || fail "not a lab address"
+  [ "$1" != $SIEM ] || fail "that is the SIEM"
+}
+put() {        # $1 set, $2 elements, $3 minutes. One transaction: all of it or nothing.
+  add=""; del=""
+  for x in $2; do add="$add${add:+, }$x timeout ${3}m"; del="$del${del:+, }$x"; done
+  nft -f - <<R
+add table inet blue_soc
+add set inet blue_soc blocked { type ipv4_addr; flags timeout; counter; }
+add set inet blue_soc isolated { type ifname; flags timeout; counter; }
+add chain inet blue_soc input { type filter hook input priority -300; policy accept; }
+add chain inet blue_soc output { type filter hook output priority -300; policy accept; }
+flush chain inet blue_soc input
+flush chain inet blue_soc output
+add rule inet blue_soc input iifname "lo" accept
+add rule inet blue_soc input ip saddr $SIEM accept
+add rule inet blue_soc input ip saddr @blocked drop
+add rule inet blue_soc input iifname @isolated drop
+add rule inet blue_soc output oifname "lo" accept
+add rule inet blue_soc output ip daddr $SIEM accept
+add rule inet blue_soc output ip daddr @blocked drop
+add rule inet blue_soc output oifname @isolated drop
+add element inet blue_soc $1 { $add }
+delete element inet blue_soc $1 { $del }
+add element inet blue_soc $1 { $add }
+R
+}
+
+case "${1:-} $#" in
+  "block 3") address "$2"; minutes "$3"; put blocked "$2" "$3" ;;
+  "unblock 2") address "$2"; nft delete element inet blue_soc blocked "{ $2 }" 2>/dev/null || true ;;
+  "isolate 2") minutes "$2"; put isolated "$(ls /sys/class/net | grep -Ex '[a-z0-9]+' | grep -vx lo)" "$2" ;;
+  "reconnect 1") nft flush set inet blue_soc isolated 2>/dev/null || true ;;
+  "status 1") ;;
+  *) fail "unknown command" ;;
+esac
+nft -j list table inet blue_soc 2>/dev/null || echo '{"nftables": []}'

@@ -9,11 +9,12 @@ const PATCH = {
 const LABEL = { malicious: ["Malicious", "bad"], uncertain: ["Uncertain", "warn"] };
 const STATE = {
   pending_approval: ["Needs a decision", "warn"], contained: ["Contained (simulated)", "good"], rejected: ["Rejected", ""], open: ["Open", "bad"],
-  simulated: ["Done (simulated)", "good"], released: ["Released", ""], refused: ["Refused by the safety gate", "bad"],
+  simulated: ["Done (simulated)", "good"], enforced: ["In force on the real machine", "good"], expired: ["Ended", ""], released: ["Released", ""], refused: ["Refused by the safety gate", "bad"],
 };
 const INTENT = { block_ip: "Block address", disable_user: "Disable account", isolate_host: "Isolate host" };
 const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isolate_host: "Reconnect host" };
 const drafts = {};          // reasons being typed, so that a refresh never loses them
+const opened = new Set();      // undo sections the analyst opened, kept open across refreshes
 const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
 let findings = [], incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
 
@@ -29,9 +30,11 @@ function h(tag, props, ...children) {
 }
 const tag = ([text, tone]) => h("span", { className: tone }, text);
 const state = s => STATE[s] || [s, ""];
-const overall = i => i.residual_status === "open" && i.actions.some(a => a.status === "released") ? ["Released, no longer contained", "warn"] : state(i.residual_status);
+const overall = i => i.residual_status === "open" && i.actions.some(a => a.status === "released") ? ["Released, no longer contained", "warn"] :
+  i.residual_status === "contained" && i.actions.some(a => a.status === "enforced") ? [i.actions.some(a => a.status === "simulated") ? "Contained (partly simulated)" : "Contained on the real machine", "good"] : state(i.residual_status);
 const label = s => LABEL[s] || [s, ""];
 const when = s => s.slice(0, 19).replace("T", " ") + " UTC";
+const clock = s => when(new Date(s * 1000).toISOString());
 function lasting(s) {
   if (s == null) return "Not measured";
   if (s < 1) return "under 1 s";
@@ -196,18 +199,25 @@ function action(i, a, n) {
   const commands = (text, calls) => calls.length ? [h("p", { className: "soft" }, text), h("pre", null, calls.join("\n"))] : null;
   return h("div", { className: "action" },
     h("p", null, h("strong", null, `${INTENT[a.intent] || a.intent} ${a.target}${a.address ? ` (${a.address})` : ""}`), " · ", tag(state(a.status))), h("p", null, a.gate_reason),
+    a.device && a.status === "pending_approval" ? h("p", { className: "warn" }, `Approving this changes a real machine: ${a.device}.`) : null,
+    a.status === "enforced" ? h("p", null, `Ends by itself at ${clock(a.expires_at)}. Last confirmed on the machine at ${clock(a.confirmed_at)}. Packets stopped: ${a.packets}.`) : null,
+    a.status === "enforced" && a.device_problem ? h("p", { className: "warn" }, `Cannot check it now: ${a.device_problem}.`) : null,
+    a.status === "expired" ? h("p", null, `${a.release_reason} Packets stopped: ${a.packets}.`) : null,
     a.approved_by ? h("p", null, `Approved by ${a.approved_by}.`) : null,
-    commands("Commands it would send:", a.vendor_calls),
+    commands(a.device ? "Command sent:" : "Commands it would send:", a.vendor_calls),
     a.released_by ? h("p", null, `Released by ${a.released_by}: ${a.release_reason}`) : null,
-    commands("Commands to undo it:", a.release_calls),
-    a.status === "pending_approval" ? form(key, [["Approve", `${path}decision`, { approve: true }], ["Reject", `${path}decision`, { approve: false }]]) : null,
-    a.status === "simulated" ? h("details", { open: Boolean(drafts[key]) }, h("summary", { id: `u-${key}` }, "Undo this action"),
+    commands(a.device ? "Undo command sent:" : "Commands to undo it:", a.release_calls),
+    a.status === "pending_approval" ? form(key, [["Approve", `${path}decision`, { approve: true }], ["Reject", `${path}decision`, { approve: false }]], a.device) : null,
+    ["simulated", "enforced"].includes(a.status) ? h("details", { open: Boolean(drafts[key]) || opened.has(key), ontoggle: e => { opened[e.target.open ? "add" : "delete"](key); } }, h("summary", { id: `u-${key}` }, "Undo this action"),
       h("p", { className: "soft" }, "This lifts it for every incident with the same target. If the attack continues, you will be asked again."),
       form(key, [[UNDO[a.intent] || "Undo", `${path}release`, {}]])) : null);
 }
 
 // A reason and one button per choice. Each choice is [text, path, fields to send with the name and reason].
-function form(key, choices) {
+function form(key, choices, timed) {
+  const span = `${key}-minutes`;
+  const minutes = timed && h("select", { id: `m-${key}`, onchange: e => { drafts[span] = e.target.value; } }, [[15, "15 minutes"], [60, "1 hour"], [240, "4 hours"], [1440, "24 hours"]].map(([v, t]) =>
+    h("option", { value: v, selected: String(v) === (drafts[span] || "60") }, t)));
   const reason = h("textarea", { id: `r-${key}`, rows: 2, maxLength: 1000, value: drafts[key] || "", oninput: e => { drafts[key] = e.target.value; } });
   const error = h("p", { className: "bad", role: "alert" });
   const buttons = choices.map(([text, path, fields], n) =>
@@ -216,14 +226,14 @@ function form(key, choices) {
     if (reason.value.trim().length < 3) { error.textContent = "Write a reason first (at least 3 characters)."; reason.focus(); return; }
     buttons.forEach(b => { b.disabled = true; }); error.textContent = "";
     try {
-      const updated = await call(path, { ...fields, analyst: store.name, reason: reason.value.trim() });
-      delete drafts[key];
+      const updated = await call(path, { ...fields, ...(timed && { minutes: Number(minutes.value) }), analyst: store.name, reason: reason.value.trim() });
+      delete drafts[key]; delete drafts[span];
       if (updated.finding) findings = findings.map(x => x.finding.finding_id === updated.finding.finding_id ? updated : x);
       else incidents = incidents.map(x => x.incident_id === updated.incident_id ? updated : x);
       draw(); checkAudit(); refresh();
     } catch (e) { error.textContent = e.message; buttons.forEach(b => { b.disabled = false; }); refresh(); }
   }
-  return h("div", null, h("label", { htmlFor: reason.id }, `Reason, recorded as ${store.name}`), reason, h("div", { className: "buttons" }, buttons), error);
+  return h("div", null, h("label", { htmlFor: reason.id }, `Reason, recorded as ${store.name}`), reason, timed ? [h("label", { htmlFor: minutes.id }, "How long, if approved"), minutes] : null, h("div", { className: "buttons" }, buttons), error);
 }
 
 $("signin").onsubmit = e => {

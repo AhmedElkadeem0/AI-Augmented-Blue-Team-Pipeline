@@ -6,7 +6,7 @@
 | M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. The Windows parts are proven on synthetic logs only |
 | M06-04 triage | Done, with an optional AI summary from a local model. Tested with `llama3.2` (3B) through Ollama |
 | M06-05 confusion matrix and trade-off | Done on synthetic data |
-| M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated but not sent or checked on devices |
+| M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated for FortiGate, ASA, Linux and Windows. `block_ip` and `isolate_host` are also carried out for real on the Ubuntu lab VM, confirmed there and undone. Nothing has been sent to a FortiGate, ASA, Windows machine or domain |
 | M07-02 human approval, M07-03 self-DoS guard | Done |
 | M07-04 virtual patch re-test | Done in the lab, with mock findings: replay, patch, re-test, MTTR. Not tried with Red's real output. JSON only, no SARIF yet |
 | M01-02 assets in, M01-05 incidents out | Client done. Not tested against the real GRC service |
@@ -53,6 +53,8 @@
   Seven is too few for a rate. Two of the nine local incidents, including the second one the local model was refused on, were not tried on Qwen. It has not been tried from the analyst screen.
   The program cannot check that the data is synthetic: that is up to the person who turns it on.
 - **AI in Docker** is not tested. Blue must run where it can reach Ollama.
+- **An attack that crosses a five-minute mark can be judged too mildly, or missed.** Windows start at fixed times (:00, :05, :10), so failed logons just before the mark and a backdoor just after it are scored apart.
+  Seen live once: the same scripted attack was *malicious* in three runs and *uncertain* (0.17) in one that ran across 01:10:00. In a simulated copy started nine seconds before the mark, nothing was raised at all. Overlapping windows would fix this; not done yet.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,
   including held-out variants not used to choose the thresholds. The five-minute windows alone flagged 0/40. Median time to detect was
@@ -70,6 +72,11 @@
   and has no backup. The outbox is not resent automatically.
 - If the service dies while handling a batch or decision, the audit log can hold an entry for work that was not saved. Send the batch or decide again.
 - The audit chain detects edits, but not someone deleting the newest entries or rewriting the whole file.
+- **Real containment** works on one Linux VM. In `lab.contain_demo`, a real SSH attack from a separate address was detected and blocked within about a second of approval; the attacker's open session died,
+  Blue kept its access, undo worked, and a one-minute isolation ended by itself.
+- **What it cannot stop.** The rules live on the attacked machine, so an attacker who is already root there can remove them. Blue notices within about 15 seconds and asks again, but
+  a firewall in front of the machine would be stronger. An attacker on the same network who fakes Blue's address passes the rules. Blocks cover IPv4 addresses; isolation covers IPv6 too.
+- **A restart of the VM lifts every block.** Blue notices and asks a person again. It does not put the block back by itself.
 - **Isolation.** The generated host commands cover IPv4 only. The FortiGate and ASA calls stop only traffic that crosses the firewall. The inventory
   has no operating system, so both Linux and Windows commands are listed.
 - **Virtual patches** cover five weaknesses (SQL injection, XSS, path traversal, SSRF, command injection), only when the attack is in the query or

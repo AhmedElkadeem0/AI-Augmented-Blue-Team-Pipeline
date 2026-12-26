@@ -48,6 +48,16 @@ as a step to the next machine. Being attacked is not enough. It always needs a p
 whatever the tier or score. The host can still reach the SIEM. An incident with a backdoored host stays open until someone decides, even if the
 attacker's address was blocked automatically.
 
+**Real actions.** On a machine listed in `BLUE_RESPONDERS`, an approved action is carried out instead of simulated.
+
+- *Always a person.* Real actions are never automatic, whatever the tier or score.
+- *Least privilege.* Blue logs on with its own account and key, which can run one script (`lab/blue-contain`) and nothing else. The script checks its input again and refuses to block Blue itself. It owns
+  one nftables table and touches no other rule.
+- *Ends by itself.* The kernel removes each rule after the approved time (1 hour unless the analyst picks another), even if Blue has crashed. The analyst is then asked again.
+- *Proof before claims.* An action counts as done only when the machine's own rule list shows it. If the answer is unclear, Blue takes the action back and the incident stays undecided. The
+  machine is asked again every 15 seconds. If a rule is gone, the incident is no longer called contained.
+- *Fixed limit.* Only 192.168.56.0/24, the isolated VirtualBox network, is accepted. That is in the code, not in a setting.
+
 **Virtual patches.** A patch is a claim that needs proof. Red's exploit must work before the patch, the WAF itself must block it and disguised
 variants afterwards (recognised by a header the application cannot forge), and a normal request must still work. Otherwise the rule is removed
 and the result says so. Rules are scoped to the path and weakness Red proved, to limit harm to normal users. A person approves each one.

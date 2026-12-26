@@ -3,7 +3,7 @@ import hmac
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock, Thread
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -17,12 +17,31 @@ from .pipeline import Pipeline, load_assets, train
 lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
 
 
+def watch(p, stop, every=15):
+    """Ask the real machines regularly whether they still enforce what we recorded."""
+    while True:
+        answer = p.ask_devices()
+        with lock:
+            if stop.is_set():
+                return
+            try:
+                p.check_devices(answer)
+            except Exception as error:      # keep watching: a dead watcher would leave stale claims on the screen
+                p.audit.write("device_check_failed", error=type(error).__name__)
+        if stop.wait(every):
+            return
+
+
 @asynccontextmanager
 async def start(app):
     if not (os.getenv("BLUE_ANALYST_TOKEN") and os.getenv("BLUE_INGEST_TOKEN")):
         raise RuntimeError("Set BLUE_ANALYST_TOKEN and BLUE_INGEST_TOKEN")
     state["pipeline"] = Pipeline(train(), load_assets(), persist=True)
+    stop = Event()
+    if state["pipeline"].soar.devices:
+        Thread(target=watch, args=(state["pipeline"], stop), daemon=True).start()
     yield
+    stop.set()
     if state["pipeline"].store:
         state["pipeline"].store.close()
 
@@ -59,6 +78,7 @@ class Batch(BaseModel):
 
 class Decision(BaseModel):
     approve: bool
+    minutes: int = Field(60, ge=1, le=1440)      # how long a real action lasts
     analyst: str = Field(min_length=1, max_length=100)
     reason: str = Field(min_length=3, max_length=1000)
 
@@ -93,7 +113,7 @@ def incidents():
 
 @app.post("/api/v1/incidents/{incident_id}/actions/{index}/decision", dependencies=[needs("BLUE_ANALYST_TOKEN")])
 def decide(incident_id: str, index: int, d: Decision):
-    return change(incident_id, index, lambda p: p.decide(incident_id, index, d.approve, d.analyst, d.reason))
+    return change(incident_id, index, lambda p: p.decide(incident_id, index, d.approve, d.analyst, d.reason, d.minutes))
 
 
 @app.post("/api/v1/incidents/{incident_id}/actions/{index}/release", dependencies=[needs("BLUE_ANALYST_TOKEN")])
