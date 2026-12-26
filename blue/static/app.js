@@ -25,7 +25,7 @@ const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f
 function h(tag, props, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) k in el ? el[k] = v : el.setAttribute(k, v);
-  el.append(...children.flat().filter(c => c != null && c !== "").map(c => c instanceof Node ? c : visible(c)));
+  el.append(...children.flat(Infinity).filter(c => c != null && c !== "").map(c => c instanceof Node ? c : visible(c)));
   return el;
 }
 const tag = ([text, tone]) => h("span", { className: tone }, text);
@@ -66,7 +66,7 @@ async function call(path, body) {
 
 const PAGES = ["overview", "quality", "sources", "activity"];
 function signOut() {
-  known_steps = null; arrived.clear();
+  known_steps = null; arrived.clear(); Object.keys(counted).forEach(k => delete counted[k]);
   session++;
   store.clear(); me = null; $("me").textContent = ""; incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
@@ -115,13 +115,14 @@ const byUrgency = () => [...incidents].sort((a, b) => pending(b) - pending(a) ||
 function go() {
   const to = location.hash.slice(1);
   page = !to ? "overview" : PAGES.includes(to) ? to : "incidents";
+  if (to === "incidents" && filter === "pending" && !incidents.some(pending)) filter = "all";      // an empty list helps nobody
   if (page === "incidents" && to !== "incidents") {
     selected = to;
     const i = incidents.find(x => x.incident_id === to);
     if (findings.some(f => f.finding.finding_id === to)) filter = "findings";
     else if (filter === "findings" || i && !pending(i)) filter = i && pending(i) ? "pending" : "all";      // so that the list shows it too
   }
-  draw();
+  draw(); appear(page === "incidents" ? $("detail") : $(page));
 }
 
 function draw() {
@@ -164,6 +165,26 @@ function choose(id) { selected = id; history.replaceState(null, "", `#${id}`); d
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const middle = list => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+
+// Numbers count up when they appear or change. The text that stays is always the exact number.
+const counted = {};
+function countUp(root) {
+  for (const b of root.querySelectorAll("[data-n]")) {
+    const n = Number(b.dataset.n), from = counted[b.dataset.k] ?? 0, start = performance.now();
+    counted[b.dataset.k] = n;
+    if (from === n || matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
+    const step = now => { const t = Math.min(1, (now - start) / 900); b.textContent = String(Math.round(from + (n - from) * (1 - (1 - t) ** 3))); if (t < 1 && b.isConnected) requestAnimationFrame(step); else b.textContent = String(n); };
+    requestAnimationFrame(step);
+  }
+}
+const appear = el => { el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); setTimeout(() => el.classList.remove("enter"), 1400); };
+const icon = name => h("i", { className: `ico i-${name}`, "aria-hidden": "true" });
+const figure = (key, v) => h("b", typeof v === "number" ? { "data-n": String(v), "data-k": key } : null, String(v));
+// A bar whose parts are as wide as their share. Parts with nothing in them are named but take no room.
+const spectrum = (title, parts) => { const all = parts.reduce((n, p) => n + p[1], 0);
+  return h("section", { className: "spectrum" }, h("h3", null, title), h("div", { className: "band", "aria-hidden": "true" }, all ? parts.filter(p => p[1]).map(([, n, look]) => h("i", { className: look, style: `flex-grow:${n}` })) : h("i", { className: "empty" })),
+    h("ul", null, parts.map(([name, n, look]) => h("li", { className: `${look}${n ? "" : " zero"}` }, h("strong", null, String(n)), h("span", null, name))))); };
+
 // ---- live view: the newest attack as a path, and the alerts as they come in. Something moves only when it is new. ----
 let known_steps = null, arrived = new Set();
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -193,6 +214,22 @@ function attackPath() {
       stop("Blue", text, patch ? "The weakness is patched" : `Detected in ${i.mttd_sec < 1 ? "under 1 s" : lasting(i.mttd_sec)}`, `end ${tone}`)));
 }
 
+function hero(waiting) {
+  const last = alerts()[0], blips = incidents.slice(0, 6);
+  return h("header", { className: "hero" }, h("div", null, h("p", { className: "live" }, "Blue SOC is watching"), h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
+    h("p", null, last ? `Last alert at ${time(last.at)} UTC, from ${last.i.actor} to ${last.i.target_asset}.` : "Blue reads the logs as they arrive and raises an incident when it sees an attack."),
+    waiting.length ? h("a", { id: "hero-go", className: "go", href: `#${waiting[0].incident_id}` }, "Review now", icon("arrow")) : null),
+    h("div", { className: "radar", "aria-hidden": "true" }, h("i", { className: "sweep" }), blips.map((i, n) => h("i", { className: `blip b${n}${pending(i) ? " hot" : ""}` }))));
+}
+
+function liveTable() {
+  const rows = byUrgency().slice(0, 6);
+  return h("section", null, h("h3", null, "Live incidents"), rows.length ? h("div", { className: "scroll" }, h("table", { className: "live-table" }, h("thead", null, h("tr", null, ["Detected, UTC", "Attack", "From", "To", "Tier", "Model score", "Verdict", "Status"].map(t => h("th", { scope: "col" }, t)))),
+    h("tbody", null, rows.map(i => h("tr", null, h("td", null, time(i.detected_at_utc)), h("td", null, h("a", { id: `l-${i.incident_id}`, href: `#${i.incident_id}` }, title(i))), h("td", null, i.actor), h("td", null, i.target_asset), h("td", null, i.asset ? h("span", { className: `pill t${i.asset.criticality_tier}` }, `Tier ${i.asset.criticality_tier}`) : "–"),
+      h("td", null, h("span", { className: "pill score" }, i.confidence.toFixed(2))), h("td", null, badge(label(i.label))), h("td", null, badge(overall(i)))))))) : h("p", { className: "soft" }, "No incidents yet. They appear here as logs arrive."),
+    incidents.length > 6 ? h("p", { className: "soft" }, `And ${incidents.length - 6} more under Incidents.`) : null);
+}
+
 function stream() {
   const list = alerts().slice(0, 6);
   return h("section", { className: "stream" }, h("h3", null, "Latest alerts, times in UTC"), list.length ? h("ol", null, list.map(a => h("li", { className: `${LABEL[a.i.label]?.[1] || ""}${arrived.has(a.key) ? " fresh" : ""}` },
@@ -202,8 +239,9 @@ function stream() {
 function overview() {
   const waiting = byUrgency().filter(pending), open = incidents.filter(i => i.residual_status === "open"), count = s => incidents.filter(i => i.residual_status === s).length;
   const patches = findings.filter(f => f.status === "open"), oldest = Math.min(...waiting.map(i => Date.parse(i.opened_at_utc)));
-  const tile = (id, name, value, note, to) => h(to ? "a" : "div", { id: `t-${id}`, className: `tile${id === "waiting" && waiting.length ? " wanted" : ""}`, ...(to && { href: "#incidents", onclick: () => { filter = to; selected = ""; } }) },
-    h("span", null, name), h("b", null, String(value)), h("span", { className: "soft" }, note));
+  const LOOK = { waiting: "rich g1", open: "rich g2", findings: "rich g3", mttd: "c1", mttc: "c2", mttr: "c3" }, SIGN = { waiting: "alert", open: "eye", findings: "bug", mttd: "clock", mttc: "lock", mttr: "heal" };
+  const tile = (id, name, value, note, to) => h(to ? "a" : "div", { id: `t-${id}`, className: `tile ${LOOK[id]}${id === "waiting" && waiting.length ? " wanted" : ""}`, ...(to && { href: "#incidents", onclick: () => { filter = to; selected = ""; } }) },
+    icon(SIGN[id]), h("span", null, name), figure(`t-${id}`, value), h("span", { className: "soft" }, note));
   const time = (id, name, key, none, what) => {
     const known = incidents.map(i => i[key]).filter(x => x != null);
     return tile(id, name, known.length ? lasting(middle(known)) : "–", known.length ? `Median of ${plural(known.length, "incident")}, ${what}` : none);
@@ -211,8 +249,7 @@ function overview() {
   const names = new Map(incidents.flatMap(i => [...i.brief.attack.map(a => [a.id, a.name]), ...i.timeline.filter(s => s.technique && s.name).map(s => [s.technique, s.name])]));
   const tiers = new Map(incidents.filter(i => i.asset).map(i => [i.target_asset, i.asset.criticality_tier]));
   const body = [
-    h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
-    attackPath(),
+    hero(waiting),
     h("div", { className: "tiles" },
       tile("waiting", "Waiting for a decision", waiting.length, waiting.length ? `${waiting.filter(malicious).length} malicious. Longest wait ${lasting(Math.max(0, (Date.now() - oldest) / 1000))}` : "All decided", "pending"),
       tile("open", "Open, not contained", open.length, `${count("contained")} contained, ${count("rejected")} rejected`, "all"),
@@ -220,18 +257,16 @@ function overview() {
       time("mttd", "Time to detect", "mttd_sec", "No incidents yet", "from the first sign"),
       time("mttc", "Time to contain", "mttc_sec", "Nothing contained yet", "from the alert"),
       time("mttr", "Time to recover", "mttr_sec", "Nothing recovered yet", "from the alert")),
+    attackPath(),
+    spectrum("Incidents by status", [["Need a decision", waiting.length, "s3"], ["Open, not contained", open.length, "s4"], ["Contained", count("contained"), "s1"], ["Rejected or ended", incidents.length - waiting.length - open.length - count("contained"), "s0"]]),
+    liveTable(),
     stream(),
-    h("section", null, h("h3", null, "Decide first"), waiting.length ? h("ul", { className: "queue" }, waiting.slice(0, 5).map(i => h("li", null, h("a", { id: `q-${i.incident_id}`, href: `#${i.incident_id}` },
-      h("span", { className: "badges" }, badge(label(i.label)), i.asset ? h("span", { className: "soft" }, `Tier ${i.asset.criticality_tier}`) : null),
-      h("span", null, h("strong", null, title(i)), h("p", { className: "soft" }, `${i.actor} → ${i.target_asset}`)),
-      h("span", { className: "soft" }, i.actions.filter(a => a.status === "pending_approval").map(a => INTENT[a.intent] || a.intent).join(", ")))))) : h("p", null, "No proposed action is waiting."),
-      waiting.length > 5 ? h("p", { className: "soft" }, `And ${waiting.length - 5} more under Incidents.`) : null),
     h("div", { className: "halves" },
       ranked("Techniques seen", "Technique", incidents.flatMap(i => i.mitre_technique_ids), t => [names.get(t) || t, " ", h("span", { className: "code" }, t)]),
       ranked("Machines targeted", "Machine", incidents.map(i => i.target_asset), t => [t === "unknown" ? "Not in the inventory" : t, tiers.has(t) ? h("span", { className: "soft" }, ` Tier ${tiers.get(t)}`) : null])),
     h("section", null, h("h3", null, "Log sources"), h("p", null, tag(feedState()), " ", h("a", { id: "to-sources", href: "#sources" }, "See all sources"))),
   ];
-  update($("overview"), body);
+  update($("overview"), body); countUp($("overview"));
 }
 
 // Replace only what changed, so that a refresh does not disturb reading or the keyboard.
