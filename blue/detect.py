@@ -7,7 +7,7 @@ Uncertain results go to a person and can never trigger automatic containment.
 import math
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import shap
@@ -117,6 +117,8 @@ def rules(events):
     return hits
 
 
+# Averages mean nothing to most readers, and a small language model repeats them without explaining them.
+PLAIN = {"dns_entropy": "the DNS names looked random", "dns_label_len": "the DNS names were unusually long", "dns_unique_ratio": "few DNS names were repeated"}
 # Technique suggested by the feature that contributed most to an ML-only alert.
 HINT = {"auth_failures": "T1110.003", "failed_users": "T1110.003", "rc4_spns": "T1558.003", "arp_invalid": "T1557.002",
         "dns_queries": "T1071.004", "dns_entropy": "T1071.004", "dns_label_len": "T1071.004",
@@ -136,6 +138,7 @@ class Verdict:
     techniques: list
     explanation: dict
     evidence: list
+    facts: list = field(default_factory=list)      # plain sentences for the AI summary, free of text an attacker can choose
 
 
 class Detector:
@@ -198,10 +201,12 @@ class Detector:
             reasons.append(f"The rule matched but the model score is only {score:.2f}, so a person must decide.")
         if novel:
             reasons.append("This window is unlike the training data, so the model score is unreliable.")
+        facts = [f"Suricata raised an alert {len(h[2])} time(s)" if h[2][0].kind == "ids_alert" else h[1] for h in hits] or [
+            PLAIN.get(t["feature"], f"measured: {t['value']:g} {t['meaning']}") for t in top if t["shap"] > 0 and t["value"]]
         return Verdict(label, score, techniques,
                        {"reasoning": " ".join(reasons), "features": top, "model_score": round(score, 3),
                         "thresholds": {"uncertain": self.low, "malicious": self.high}, "novel": novel,
                         "basis": "rule+model" if hits else "model",
                         "evidence": [{"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind,
                                       "raw_log": e.raw_log[:500]} for e in evidence[:8]],
-                        "evidence_total": len(evidence)}, evidence)
+                        "evidence_total": len(evidence)}, evidence, facts)

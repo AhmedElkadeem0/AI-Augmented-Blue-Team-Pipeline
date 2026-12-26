@@ -3,6 +3,7 @@
 Counts per source over hours instead of minutes. A hit is always `uncertain`:
 a person is warned, and automatic containment is impossible on this evidence alone.
 """
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -119,8 +120,13 @@ def campaigns(events, actors=None, trusted=frozenset()):
 def verdict(c, score):
     """`score` is the highest model score of the short windows involved. It is reported, not used."""
     hours = (c.evidence[-1].ts - c.evidence[0].ts) / 3600
+    fact, _, names = c.reason.partition(": ")
+    if c.evidence[0].kind == "dns_query":       # an attacker chooses the domain
+        fact = f"{c.features[0]['value']:g} different names were queried under one domain"
+    elif names and re.fullmatch(r"[\w.:-]{1,64}(?:(?: -> |, )[\w.:-]{1,64})*", names):
+        fact = c.reason
     return Verdict("uncertain", score, [c.technique], {
         "reasoning": f"{c.check} {c.technique}: {c.reason}, over {hours:.1f} hours. No short window shows this, so a person must decide.",
         "features": c.features, "model_score": round(score, 3), "novel": False, "basis": "slow", "completed": c.completed,
         "evidence": [{"timestamp_utc": e.timestamp_utc, "source": e.source, "kind": e.kind, "raw_log": e.raw_log[:500]} for e in c.evidence[:8]],
-        "evidence_total": len(c.evidence)}, c.evidence)
+        "evidence_total": len(c.evidence)}, c.evidence, [f"{fact}, over {hours:.1f} hours"])

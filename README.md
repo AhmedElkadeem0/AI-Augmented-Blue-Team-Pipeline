@@ -36,6 +36,7 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
 | `GET /api/v1/findings` | analyst | Findings with patch status and test results |
 | `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |
+| `POST /api/v1/incidents/{id}/summary` | analyst | Ask the local AI model for a summary: `{"analyst": "..."}`. Slow |
 | `POST /api/v1/incidents/{id}/recover` | analyst | Confirm recovery, which sets MTTR |
 | `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |
@@ -48,6 +49,18 @@ again. With Docker, in an isolated network:
 ```sh
 BLUE_WAF_TARGETS=merchant-portal=http://waf:8480 docker compose --profile patch up --build
 ```
+
+## AI summary (optional)
+
+With [Ollama](https://ollama.com) running and a local model pulled, set both variables and restart. A "Write a summary" button then appears on each incident.
+
+```sh
+export OLLAMA_URL=http://127.0.0.1:11434 OLLAMA_MODEL=llama3.2:latest
+python3 -m lab.try_ai 3      # print a few summaries to read
+```
+
+`llama3.2` needs about 2.5 GB of free memory. Inside Docker, `127.0.0.1` is the container itself, so run Blue without Docker for this feature or make Ollama listen on a
+private address the container can reach.
 
 ## Saved state
 

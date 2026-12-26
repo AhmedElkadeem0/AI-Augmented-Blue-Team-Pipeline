@@ -13,6 +13,7 @@ go slow python3 -m unittest tests.test_slow
 go store python3 -m unittest tests.test_store
 go patch python3 -m unittest tests.test_patch
 go hosts python3 -m unittest tests.test_hosts
+go narrate python3 -m unittest tests.test_narrate
 go demo python3 -m blue.demo
 bad=0
 for p in $pids; do if wait "${p%%:*}"; then echo "PASS ${p#*:}"; else echo "FAIL ${p#*:} (out/logs/${p#*:}.log)"; bad=1; fi; done

@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from jsonschema import Draft202012Validator, FormatChecker
 
-from . import lateral, patch, simulate, slow
+from . import lateral, narrate, patch, simulate, slow
 from .detect import Detector, by_shell, extract, outbound, rules, windows_of
 from .normalize import PERSISTENCE, ParseError, attribute_actors, iso, normalize
 from .soar import Action, Audit, Soar
@@ -75,6 +75,7 @@ class Pipeline:
         self.events, self.incidents, self.batches = [], {}, {}
         self.contract = validator("incident.schema.json")
         self.findings, self.finding_contract = {}, validator("findings.schema.json")
+        self.ai = narrate.configured()
         self.waf, self.waf_rules = patch.targets(), self.out / "waf_rules.json"
         self.store = Store(self.out / "state.db") if persist else None
         if self.store:
@@ -156,6 +157,7 @@ class Pipeline:
                             "detected": min(self.detected_at(*c) for c in chain)}
         incident.update(first=min(first, incident.get("first", first)), last=last, label=worst.label,
                         confidence=round(worst.confidence, 3), techniques=techniques, asset=asset,
+                        facts=list(dict.fromkeys(f for _, v in chain for f in v.facts)),
                         run=runs.pop() if len(runs) == 1 else None, explanation=worst.explanation,
                         brief=brief(techniques, worst.explanation, asset, actor))
         if incident.get("recovery") and last > incident["recovery"]["last_event"]:
@@ -364,6 +366,22 @@ class Pipeline:
         with (self.out / "outbox.jsonl").open("a") as f:
             f.write(json.dumps(record) + "\n")
 
+    def keep_summary(self, incident_id, lines, analyst, text, model):
+        """Save an AI summary, unless the incident changed while the model was writing."""
+        incident = self.incidents[incident_id]
+        current = narrate.facts(incident) == lines
+        self.audit.write("ai_summary", incident_id=incident_id, analyst=analyst, model=model, result="kept" if current else "incident changed", text=text)
+        if not current:
+            raise ValueError("the incident changed while the summary was being written, so ask again")
+        incident["ai"] = {"text": text, "model": model, "asked_by": analyst, "facts": narrate.digest(lines)}
+        if self.store:
+            self.store.save([incident])
+
+    def ai_summary(self, i):
+        """A summary of older facts is not shown."""
+        ai = i.get("ai")
+        return ai if ai and ai["facts"] == narrate.digest(narrate.facts(i)) else None
+
     def view(self, i):
         return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "actions": [asdict(a) for a in i["actions"]],
-                                 "recovery": i.get("recovery"), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}
+                                 "recovery": i.get("recovery"), "ai_available": bool(self.ai), "ai_summary": self.ai_summary(i), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}

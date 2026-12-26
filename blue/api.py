@@ -11,9 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
 from pydantic import BaseModel, Field
 
+from . import narrate
 from .pipeline import Pipeline, load_assets, train
 
-lock, state = Lock(), {}
+lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
 
 
 @asynccontextmanager
@@ -67,6 +68,10 @@ class Release(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class Request(BaseModel):
+    analyst: str = Field(min_length=1, max_length=100)
+
+
 @app.get("/health")
 def health():
     with lock:       # so that a half-written entry is never read as tampering
@@ -99,6 +104,31 @@ def release(incident_id: str, index: int, d: Release):
 @app.post("/api/v1/incidents/{incident_id}/recover", dependencies=[needs("BLUE_ANALYST_TOKEN")])
 def recover(incident_id: str, d: Release):
     return change(incident_id, None, lambda p: p.recover(incident_id, d.analyst, d.reason))
+
+
+@app.post("/api/v1/incidents/{incident_id}/summary", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def summary(incident_id: str, d: Request):
+    """Ask the local model for a summary. The pipeline lock is not held meanwhile, so detection continues."""
+    p = state["pipeline"]
+    with lock:
+        if incident_id not in p.incidents:
+            raise HTTPException(404, "no such incident")
+        lines = narrate.facts(p.incidents[incident_id])
+    if not p.ai:
+        raise HTTPException(409, "AI summaries are turned off on this server")
+    if not writing.acquire(blocking=False):
+        raise HTTPException(409, "another summary is being written, so try again in a minute")
+    try:
+        text, model = narrate.write(lines)
+    except narrate.Unusable as error:
+        with lock:
+            p.audit.write("ai_summary", incident_id=incident_id, analyst=d.analyst, model=p.ai[1], result=str(error))
+        raise HTTPException(502, str(error)) from error
+    finally:
+        writing.release()
+    with lock:
+        attempt(lambda: p.keep_summary(incident_id, lines, d.analyst, text, model))
+        return p.view(p.incidents[incident_id])
 
 
 def change(incident_id, index, apply):

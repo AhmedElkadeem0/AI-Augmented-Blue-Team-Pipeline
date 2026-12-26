@@ -71,5 +71,11 @@ recovery is proven by re-test or confirmed by an analyst, and is null until then
 inserted as text, control and direction-changing characters are shown as codes, and the content security policy allows no inline script or
 outside server. The page itself needs no token because it holds no data. The token stays in the browser tab until it is closed.
 
-**LLM (OQ-01).** Optional and local through Ollama. It only rewrites the finished brief, never sees raw logs, and
-cannot affect detection or response.
+**LLM (OQ-01).** Optional, local through Ollama, and only when an analyst asks. The next-step advice comes from our own ATT&CK notes, never from the model.
+
+- *What it sees.* A short list of facts from our own rules. Log lines, alert titles and domain names are left out, because attackers choose them and could hide instructions in them.
+- *What is refused.* Code checks the answer against those facts: numbers, source, target, their direction, technique names, and claims such as "blocked" or "exfiltrated". After two
+  failed tries the analyst is told why there is no summary. The check cannot prove a sentence true, so the text is always marked as AI-written.
+- *What it can change.* Nothing. It is not used for detection or actions and is not sent to GRC. Each request, answer or refusal is in the audit log. If the facts change, the summary is no longer shown.
+- *Why on request.* On this laptop's CPU one answer takes about 20 to 60 seconds. The first version called the model during log intake, which would have stopped detection for that long per incident.
+- *Where it may run.* Only on this machine or a private address. Ollama's cloud models are refused at startup, since they would send lab data out.

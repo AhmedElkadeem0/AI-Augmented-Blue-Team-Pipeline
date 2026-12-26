@@ -14,6 +14,7 @@ const STATE = {
 const INTENT = { block_ip: "Block address", disable_user: "Disable account", isolate_host: "Isolate host" };
 const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isolate_host: "Reconnect host" };
 const drafts = {};          // reasons being typed, so that a refresh never loses them
+const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
 let findings = [], incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
@@ -63,6 +64,7 @@ function signOut() {
   session++;
   store.clear(); incidents = []; findings = []; shown = "";
   for (const k in drafts) delete drafts[k];
+  for (const k in aiErrors) delete aiErrors[k];
   $("detail").replaceChildren(); $("list").replaceChildren();
   $("work").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = "";
   $("token").focus();
@@ -105,7 +107,7 @@ function draw() {
       h("strong", null, title(i)), h("span", null, `${i.actor} to ${i.target_asset}`),
       h("span", null, tag(label(i.label)), " · ", tag(overall(i))), h("span", { className: "soft" }, when(i.detected_at_utc))))) :
     [h("li", { className: "soft" }, incidents.length ? "Nothing is waiting for a decision." : "No incidents yet. They appear here as logs arrive.")]));
-  const i = incidents.find(x => x.incident_id === selected), f = findings.find(x => x.finding.finding_id === selected), now = JSON.stringify([i, f]) + selected;
+  const i = incidents.find(x => x.incident_id === selected), f = findings.find(x => x.finding.finding_id === selected), now = JSON.stringify([i, f, writing.has(selected), aiErrors[selected]]) + selected;
   if (now !== shown || !$("detail").childElementCount) {
     shown = now;
     $("detail").replaceChildren(...(i ? detail(i) : f ? finding(f) : [h("section", { className: "soft" }, selected ? "This item is not on the server. Its saved state may have been cleared." : "Choose an incident to see why it was raised and what is proposed.")]));
@@ -137,14 +139,35 @@ function detail(i) {
         h("thead", null, h("tr", null, h("th", null, "Measured"), h("th", null, "Value"), h("th", null, "Effect on the model score"))),
         h("tbody", null, x.features.map(f => h("tr", null, h("td", null, f.meaning), h("td", null, String(f.value)),
           h("td", null, f.shap == null ? "Not used by the model" : `${f.shap > 0 ? "Raised" : "Lowered"} by ${Math.abs(f.shap).toFixed(3)}`)))))) : null),
+    i.ai_available || i.ai_summary ? h("section", null, h("h3", null, "AI summary"), aiSummary(i)) : null,
     h("section", null, h("h3", null, "What to do next"),
       i.brief.attack.length && !known(i).length ? h("p", { className: "warn" }, `No technique was identified. This is general advice for the closest match, ${i.brief.attack[0].name}.`) : null,
       i.brief.next_steps.length ? h("ul", null, i.brief.next_steps.map(s => h("li", null, s))) : h("p", null, "No guidance is recorded for this technique."),
-      i.brief.ai_narrative ? h("p", { className: "soft" }, `${i.brief.ai_narrative.label}: ${i.brief.ai_narrative.text}`) : null,
       h("p", { className: "soft" }, `ATT&CK: ${i.mitre_technique_ids.join(", ") || "not identified"}`)),
     h("section", null, h("h3", null, `Evidence (${x.evidence.length} of ${x.evidence_total} log lines)`),
       x.evidence.map(e => h("div", null, h("span", { className: "soft" }, `${when(e.timestamp_utc)} · ${e.source} · ${e.kind}`), h("pre", null, e.raw_log)))),
-  ];
+  ].filter(Boolean);
+}
+
+function aiSummary(i) {
+  const id = i.incident_id, s = i.ai_summary, working = writing.has(id);
+  return [
+    s ? [h("p", null, s.text), h("p", { className: "soft" }, `Written by a local AI model (${s.model}). It can be wrong: check it against the evidence below.`)] :
+      h("p", { className: "soft" }, "Optional. A local AI model rewrites the facts above in plain words. This can take a minute or more, and it changes nothing else."),
+    h("button", { type: "button", id: `ai-${id}`, disabled: working, onclick: () => summarise(id) }, working ? "Writing the summary…" : s ? "Write it again" : "Write a summary"),
+    h("p", { className: "bad", role: "alert" }, aiErrors[id] || ""),
+  ].flat();
+}
+
+async function summarise(id) {
+  const mine = session;
+  writing.add(id); delete aiErrors[id]; draw();
+  try {
+    const updated = await call(`/api/v1/incidents/${encodeURIComponent(id)}/summary`, { analyst: store.name });
+    if (mine === session) incidents = incidents.map(x => x.incident_id === id ? updated : x);
+  } catch (e) { if (mine === session) aiErrors[id] = e.message; }
+  writing.delete(id);
+  if (mine === session) { draw(); checkAudit(); }
 }
 
 function finding(f) {

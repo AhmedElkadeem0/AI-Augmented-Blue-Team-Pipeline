@@ -4,7 +4,7 @@
 |---|---|
 | M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd and outbound connections) parsers done. Linux and Suricata also read real logs. No real Windows logs yet |
 | M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. The Windows parts are proven on synthetic logs only |
-| M06-04 triage | Done. The Ollama call is untested against a real model |
+| M06-04 triage | Done, with an optional AI summary from a local model. Tested with `llama3.2` (3B) through Ollama |
 | M06-05 confusion matrix and trade-off | Done on synthetic data |
 | M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated but not sent or checked on devices |
 | M07-02 human approval, M07-03 self-DoS guard | Done |
@@ -38,6 +38,10 @@
 - **The uncertain band is narrow** (0.41 to 0.47), so the model alone rarely says *uncertain*. *Malicious* can therefore mean a score just under 0.5. Automatic blocking still needs 0.9.
 - **Slow guessing against one account, and use of a stolen password, are not detected.** `python3 -m lab.score_auth` shows this on a labelled dataset from another generator.
   That dataset marks itself not eligible for scoring until its labels are reviewed, so no accuracy is quoted from it.
+- **AI summaries can still be wrong.** In one run of `lab.try_ai` with `llama3.2`, the check accepted 7 of 9 and refused 2 for unsupported claims. Reading the 7 found one factual error
+  ("an average of three attempts" where the fact says at most 3) and one that left out a technique. Each took 14 to 37 seconds, or up to about a minute when the model had to load first. Nine is too few for a rate, and
+  the check was written while reading the same model's answers. A larger model may do better but needs more memory.
+- **AI in Docker** is not tested. Blue must run where it can reach Ollama.
 - **Slow attacks.** `blue/slow.py` flags slow DNS tunnelling and low-and-slow spraying, which look normal inside one
   five-minute window. On 40 synthetic campaigns per kind (`python3 -m blue.evaluate_slow`), it flagged 40/40 of each attack,
   including held-out variants not used to choose the thresholds. The five-minute windows alone flagged 0/40. Median time to detect was
