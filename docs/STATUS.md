@@ -2,8 +2,8 @@
 
 | Feature | State |
 |---|---|
-| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd, sudo rules, setuid files and outbound connections) parsers done. Linux and Suricata also read real logs. No real Windows logs yet |
-| M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. The Windows parts are proven on synthetic logs only |
+| M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd, sudo rules, setuid files and outbound connections) parsers done. Linux and Suricata also read real logs. Windows also reads PowerShell script logs (4104). No Windows machine of our own; tested on 125 attack logs recorded by others (`data/recorded`) |
+| M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. On the 125 recorded Windows attacks, 43 are flagged (`data/evaluation_recorded.json`) |
 | M06-04 triage | Done, with an optional AI summary from a local model. Tested with `llama3.2` (3B) through Ollama |
 | M06-05 confusion matrix and trade-off | Done on synthetic data. Shown on the Detection quality page |
 | M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated for FortiGate, ASA, Linux and Windows. `block_ip` and `isolate_host` are also carried out for real on the Ubuntu lab VM, confirmed there and undone. Nothing has been sent to a FortiGate, ASA, Windows machine or domain |
@@ -21,7 +21,7 @@
 - **Linux (live), privilege escalation:** `python3 -m lab.privesc_demo` guesses passwords, logs on, opens a root shell through `sudo find`, makes a file setuid and writes a sudo rule file. *Malicious*, score 0.98,
   T1548.001 + T1548.003 + T1110.001, and still *malicious* (0.89) when judged together with ordinary sudo work done just before. That work alone raised nothing. An earlier model gave the combined session only *uncertain*, and the
   training data was then corrected (see below), so this session is no longer an independent test.
-- **Windows: none.** Earlier versions of this file called 2,377 Windows events "real". That was wrong: the dataset's own label file says `"synthetic": true`. The events use
+- **Windows: none of our own.** 125 attack logs recorded in other people's labs are used for testing only (`data/recorded`); they hold no normal work. Earlier versions of this file called 2,377 Windows events "real". That was wrong: the dataset's own label file says `"synthetic": true`. The events use
   the real event-XML layout, so they do test the parser, but they come from another generator, not from a network.
 - **Windows (live):** not done. No Windows Server ISO is on this machine and there is too little free RAM to run a domain controller beside the other VMs. To collect live Windows logs: build a DC, then pipe `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625,4657,4688,4697,4698,4769} | %{ $_.ToXml() }` (one event per line) into `lab/collect.py`. Do the same for the Sysmon log and for System event 7045.
 

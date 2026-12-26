@@ -27,7 +27,7 @@ svg text { font: 8px "Noto Sans", sans-serif; fill: #444; } svg .b { font-weight
 
 <p><b>Summary.</b> We built a defence pipeline that reads logs from FortiGate, Cisco, Suricata, Windows and Linux, detects multi-stage attacks with rules and machine learning, explains every alert, and
 contains threats behind a safety gate. On a labelled synthetic test set of 1,200 windows it reaches precision 0.993 and recall 0.960. On a real Ubuntu machine in our isolated lab it detected a live SSH
-attack and, once approved, cut the attacker off in about one second. All accuracy figures come from synthetic logs, no real Windows or firewall device was available, and Section 7 lists what the system misses.</p>
+attack and, once approved, cut the attacker off in about one second. On {{RECORDINGS}} Windows attack logs recorded by other people it flagged only {{FLAGGED}}, so the synthetic figures overstate how it would do on a real network. No real Windows or firewall device was available to us, and Section 7 lists what the system misses.</p>
 
 <h2>1. Overview and architecture</h2>
 <figure><svg viewBox="0 0 520 206" role="img" aria-label="Architecture: logs are normalised, judged, grouped into incidents, gated and acted on; GRC and Red connect to it">
@@ -68,7 +68,7 @@ hash of the one before it.</p>
 rejected with a reason, never guessed. Registered devices send their logs straight to Blue by syslog; others are ignored. On the lab VM a live attack became an incident 0.6 seconds after it ended.</p>
 <p><b>High-signal artefacts.</b> We chose events that are rare in normal work or that count well:</p>
 <table><tr><th style="width:15%">Source</th><th>Events</th><th style="width:37%">Reveals</th></tr>
-<tr><td>Windows</td><td>4624, 4625, 4769, 4688, 4657, 4697, 4698, 7045; Sysmon 1, 13, 19–21</td><td>Spraying, Kerberoasting, attack commands, Registry, task, service and WMI persistence</td></tr>
+<tr><td>Windows</td><td>4624, 4625, 4769, 4688, 4657, 4697, 4698, 7045; PowerShell 4104; Sysmon 1, 13, 19–21</td><td>Spraying, Kerberoasting, attack commands and scripts, Registry, task, service and WMI persistence</td></tr>
 <tr><td>Linux</td><td>sshd, sudo; auditd on cron, systemd, sudo rules, setuid changes and outbound connections</td><td>Guessing, privilege escalation, persistence, reverse shells</td></tr>
 <tr><td>Network</td><td>Cisco DAI and ASA denies, FortiGate DNS, Suricata alerts</td><td>ARP poisoning, DNS tunnelling, known signatures</td></tr></table>
 <p><b>Endpoint load.</b> We watch five audit keys instead of every system call, and record only IPv4 connections and setuid changes made by logged-in users. On the lab VM, over 12 alternating rounds with and without our rules, ordinary work took about 6% for starting programs and 5% for archiving and searching files longer (median, with wide variation between rounds). The worst cases are bigger: a loop of nothing but <code>chmod</code> calls ran 42% longer, about 2 µs per call, and a loop of nothing but recorded connections 38% longer. Each connection adds about 740 bytes of log. No record was lost, and <code>auditd</code> used 3.3 MB of memory.</p>
@@ -92,7 +92,7 @@ On Windows a block rule beats every allow rule, so isolation leaves the SIEM's a
 <p>The attack timeline, the reason the gate stopped and the exact commands are shown next to the Approve button (Figure 3).</p>
 
 <h3>D. Testing and integration</h3>
-<p><b>Simulation.</b> Synthetic scenarios cover spraying, Kerberoasting, ARP poisoning, DNS tunnelling, and Linux persistence and privilege escalation. Live attacks on the lab VM and a vulnerable web app test the response side. <b>Evasion</b> is covered in Section 5. <b>Virtual patches</b> are claims that need proof: Red's exploit must work before
+<p><b>Simulation.</b> Synthetic scenarios cover spraying, Kerberoasting, ARP poisoning, DNS tunnelling, and Linux persistence and privilege escalation. Live attacks on the lab VM and a vulnerable web app test the response side. <b>Evasion</b> is covered in Section 5. <b>Hostile input</b> is tested too: a crafted 60 KB script could stall our command check for 52 seconds, so it now reads each log in one pass. <b>Virtual patches</b> are claims that need proof: Red's exploit must work before
 the patch, the exploit and disguised variants must be blocked after it, and a normal request must still work. Otherwise the rule is removed.</p>
 
 <h2>4. Architecture decision records</h2>
@@ -133,6 +133,14 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 <tr><td>Root shell typed inside a pager or editor started with sudo</td><td>0 of 200</td><td>Missed. sudo logs <code>less</code> or <code>vim</code>, not what is typed inside. Written before the first test, never tuned for.</td></tr></table>
 <p><b>Does it fail safely?</b> Partly. Slow checks always give <i>uncertain</i>, so they warn a person and never trigger automatic containment. The reverse shell, the hidden root shell, and attacks slower than the checks' limits (0 of 40), are missed without any warning. That is the model's remaining blind spot.</p>
 
+<h3>Windows attacks recorded by others</h3>
+<p>Our own generator cannot show how Blue does on logs we did not write. We therefore ran it on {{RECORDINGS}} Windows logs from Splunk's public <code>attack_data</code> collection (Apache License 2.0), recorded in labs while real attack techniques were run. Before judging any of them, we chose every XML log of up to 3 MB for the 12 Windows techniques Blue checks. They are used for testing only, never for training.</p>
+<table><tr><th>Technique</th><th class=n>Flagged, right technique</th><th class=n>Flagged, other technique</th><th class=n>Nothing flagged</th><th class=n>No usable event</th></tr>{{RECORDED}}</table>
+<p><b>Result.</b> Blue read events from {{READ}} recordings and flagged {{FLAGGED}}. It called {{RECORDED_MALICIOUS}} of them <i>malicious</i>; the others went to a person as <i>uncertain</i>. Spraying and deleted backups are found well, malicious services and scheduled tasks poorly. Some recordings hold only part of an attack, such as one Kerberos ticket request, so a full score is not possible.</p>
+<p><b>What we changed.</b> The first run flagged 29 and showed that Blue could not read PowerShell script logs (event 4104). We added them, with patterns written from public knowledge of the techniques and not from the recordings. Because the first run told us what to add, {{FLAGGED}} is no longer a fully unseen result. Two checks used data we had not looked at:</p>
+<ul><li><b>Other techniques:</b> Blue flagged 13 of 56 further PowerShell recordings. Ten of them contain the same start-up script of the recording lab, so only 3 are separate finds. Most misses are attackers exploring the network, which Blue does not check for.</li>
+<li><b>False alarms:</b> the script patterns matched 3 of 1,795 harmless scripts from three public projects. The attack recordings have no normal activity to compare with, so they say nothing about false alarms.</li></ul>
+
 <h2>6. Attack scenarios and evidence</h2>
 <table><tr><th style="width:12%">Scenario</th><th>Chain and result</th><th style="width:10%">MTTD</th><th style="width:36%">Response</th></tr>
 <tr><td>Network</td><td>ARP poisoning (T1557.002), then DNS tunnelling (T1071.004). <i>Malicious.</i></td><td>8 s</td><td>Block waits for a person: Tier 2 target</td></tr>
@@ -171,9 +179,10 @@ for synthetic data only, with addresses and machine names replaced.</p></div>
 <div><figure><img src="img/summary.png" alt="AI summary and next steps on an incident"><figcaption>Figure 6. A summary from the local model, marked as AI-written, above next steps from our own notes.</figcaption></figure></div></div>
 
 <h2>7. Limits</h2>
-<ul><li><b>Data.</b> Accuracy is measured on synthetic logs only. Real logs came from one Linux VM and Suricata. No real Windows, FortiGate or Cisco logs were available.</li>
+<ul><li><b>Data.</b> Precision and recall are measured on synthetic logs only. Real logs came from one Linux VM, Suricata and the public Windows recordings, which hold attacks but no normal work. No real FortiGate or Cisco logs were available.</li>
 <li><b>Devices.</b> Real actions were carried out on one Linux VM. FortiGate, ASA, Windows and Active Directory commands are generated but were never sent.</li>
-<li><b>Missed attacks.</b> Slow guessing against one account, use of a stolen password, shells that imitate web traffic, and root shells typed inside a program that sudo allows.</li>
+<li><b>Missed attacks.</b> Slow guessing against one account, use of a stolen password, shells that imitate web traffic, and root shells typed inside a program that sudo allows. On recorded Windows attacks, most malicious services, scheduled tasks and tool downloads.</li>
+<li><b>PowerShell.</b> Heavily disguised code, or an attack split over two parts of a long script, can pass. Script logs do not name the user, so Blue ties them to the machine. Windows must have Script Block Logging switched on.</li>
 <li><b>False alarms.</b> In day-long simulations, an office behind one shared address raised an alarm on 27 of 40 days, and a device with an old password on 9 of 40.</li>
 <li><b>Accounts.</b> Each analyst has a personal token, which gives the name in the audit log. It proves whose token was used, not who held it. There are no roles, and tokens do not expire.</li></ul>
 <p>With more time we would collect logs from a real domain controller first, then test against the live Red and GRC services.</p>
@@ -186,6 +195,7 @@ docker compose up --build            # analyst screen: http://127.0.0.1:8411, AP
 pip install -r requirements.txt
 python3 -m blue.demo                 # the three synthetic scenarios
 python3 -m blue.evaluate             # confusion matrix and unseen variants
+python3 -m blue.evaluate_recorded    # Windows attacks recorded by others
 ./check.sh                           # every test and evaluation, in parallel
 # Real containment on the lab VM (needs the VM and Docker)
 lab/install_responder.sh && python3 -m lab.contain_demo</pre>

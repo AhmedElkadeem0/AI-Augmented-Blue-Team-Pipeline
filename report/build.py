@@ -1,6 +1,6 @@
 """Build report/CNC411_Report.pdf from report/report.html. Run: python3 -m blue.evaluate && python3 report/build.py
 
-The measured figures come from data/evaluation.json, so the report cannot drift from the evaluation. Needs Chromium.
+The measured figures come from data/evaluation.json and data/evaluation_recorded.json, so the report cannot drift from the evaluation. Needs Chromium.
 """
 import json
 import subprocess
@@ -8,6 +8,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 E = json.loads((HERE.parent / "data/evaluation.json").read_text())
+R = json.loads((HERE.parent / "data/evaluation_recorded.json").read_text())
+FLAGGED = R["totals"]["named"] + R["totals"]["flagged"]
 
 
 def matrix():
@@ -26,6 +28,15 @@ def kinds():
         r = E["by_kind"][k]
         out += f"<tr><td>{name}</td><td class=n>{r['malicious']}</td><td class=n>{r['uncertain']}</td><td class=n>{r['benign']}</td></tr>"
     return out
+
+
+def recorded():
+    names = {"T1110.003": "Password spraying", "T1490": "Deleting backups", "T1003.001": "Password theft from memory", "T1546.003": "WMI persistence", "T1059.001": "PowerShell attacks",
+             "T1047": "Remote start through WMI", "T1547.001": "Registry autostart", "T1558.003": "Kerberoasting", "T1136.001": "New local account", "T1053.005": "Scheduled task", "T1105": "Tool download", "T1543.003": "Malicious service"}
+    assert set(names) == set(R["by_technique"])
+    cells = lambda r: "".join(f"<td class=n>{r[k]}</td>" for k in ("named", "flagged", "missed", "unread"))
+    rows = [f"<tr><td>{name} ({t})</td>{cells(R['by_technique'][t])}</tr>" for t, name in names.items()]
+    return "".join(rows) + f"<tr><td><b>All {R['recordings']} recordings</b></td>{cells(R['totals'])}</tr>"
 
 
 def chart():
@@ -51,7 +62,8 @@ def chart():
 
 
 html = (HERE / "report.html").read_text()
-for key, value in {"MATRIX": matrix(), "KINDS": kinds(), "CHART": chart(), "HIGH": str(E["threshold"]), "LOW": str(E["uncertain_from"])}.items():
+for key, value in {"MATRIX": matrix(), "KINDS": kinds(), "CHART": chart(), "HIGH": str(E["threshold"]), "LOW": str(E["uncertain_from"]), "RECORDED": recorded(), "FLAGGED": str(FLAGGED), "RECORDINGS": str(R["recordings"]),
+                   "RECORDED_MALICIOUS": str(R["malicious"]), "READ": str(R["recordings"] - R["totals"]["unread"])}.items():
     assert "{{" + key + "}}" in html, key
     html = html.replace("{{" + key + "}}", value)
 built = HERE / "built.html"
