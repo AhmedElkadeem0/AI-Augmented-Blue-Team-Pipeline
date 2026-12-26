@@ -136,5 +136,11 @@
   "name": "Security Tools Disabled",
   "text": "defender antivirus amsi disable realtime monitoring",
   "next": "Turn protection back on and scan the machine."
+ },
+ {
+  "id": "T1190",
+  "name": "Exploit Public-Facing Application",
+  "text": "web application attack sql injection http request",
+  "next": "Search the web server logs for other requests from this source, check what data was returned, then fix the vulnerable code."
  }
 ]
