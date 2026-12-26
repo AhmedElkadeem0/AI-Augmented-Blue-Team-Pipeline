@@ -171,3 +171,29 @@ nav:not(.suite) { top: var(--top); max-height: calc(100vh - var(--top)); } #list
 @media (min-width: 1000px) { #audit { margin: 0; font-size: 13px; } #menu::before { content: "Security operations"; padding: 0 10px 6px; color: var(--soft); font-size: 13px; } }
 @media (max-width: 1400px) and (min-width: 1000px) { .case { grid-template-columns: minmax(0, 1fr); grid-template-areas: "why" "act" "more"; } }
 @media (max-width: 800px) { nav:not(.suite) { max-height: 40vh; } }
+
+/* The dark look of the control room. Something moves only when it is new. */
+:root {
+  color-scheme: dark;
+  --bg: #08070d; --panel: #110f1a; --sunk: #1b1828; --line: #2a2539; --text: #f3f0fa; --soft: #a59eb8; --bad: #ff7a8a; --warn: #ffbf5a; --good: #5fdca0;
+  --bad-bg: #3a121c; --warn-bg: #33240c; --good-bg: #0f2f23; --accent: #5aa2ff; --on-accent: #071225; --mark: #1b5fc9;
+}
+body { background: radial-gradient(60% 420px at 60% 0, color-mix(in srgb, var(--accent) 9%, transparent), transparent) no-repeat, var(--bg); }
+.suite, body > header { background: #0c0a13; } .suite a:not(:first-child)::before { box-shadow: 0 0 10px var(--dot); }
+#menu a[aria-current] { box-shadow: inset 2px 0 var(--accent); } h1::before { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+#signin { box-shadow: 0 0 80px color-mix(in srgb, var(--accent) 14%, transparent); }
+.path-box { position: relative; overflow: hidden; } .path-top { display: flex; justify-content: space-between; gap: 12px; }
+.route { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.route li { position: relative; display: grid; gap: 1px; align-content: start; margin: 0; padding: 26px 16px 0 0; overflow-wrap: anywhere; --dot: var(--soft); } .route .from { --dot: var(--bad); } .route .how, .route .to { --dot: var(--warn); } .route .patched, .route .good { --dot: var(--good); } .route .bad { --dot: var(--bad); } .route .warn { --dot: var(--warn); }
+.route li::before { content: ""; position: absolute; top: 3px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 14px var(--dot); }
+.route li:not(:last-child)::after { content: ""; position: absolute; top: 8px; left: 20px; right: 8px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--dot), var(--line)); }
+.stream ol { list-style: none; margin: 0; padding: 0; } .stream li { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 8px 10px; border-left: 2px solid var(--line); } .stream li + li { margin-top: 4px; }
+.stream li.warn { color: inherit; border-color: var(--warn); } .stream li.bad { color: inherit; border-color: var(--bad); } .stream a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; } .stream a:hover { text-decoration: underline; } .stream .code { justify-self: start; }
+@media (max-width: 800px) { .route { grid-template-columns: minmax(0, 1fr); gap: 14px; } .route li { padding: 0 0 0 26px; } .route li:not(:last-child)::after { top: 20px; bottom: -12px; left: 5px; right: auto; width: 2px; height: auto; } .stream li { grid-template-columns: 82px minmax(0, 1fr); } .stream li > :last-child { grid-column: 2; } }
+@media (prefers-reduced-motion: no-preference) {
+  .path-box.fresh { animation: alarm 1.2s ease-out 2; } @keyframes alarm { 30% { border-color: var(--bad); box-shadow: 0 0 50px color-mix(in srgb, var(--bad) 35%, transparent); } }
+  .path-box.fresh .route li:not(:last-child)::before { animation: pass 2.4s cubic-bezier(.45, 0, .55, 1) both; } .path-box.fresh .route li { animation: reach .5s ease-out both; } .path-box.fresh .route li:nth-child(2) { animation-delay: .4s; } .path-box.fresh .route li:nth-child(3) { animation-delay: .8s; } .path-box.fresh .route li:nth-child(4) { animation-delay: 1.2s; }
+  @keyframes reach { from { opacity: .15; translate: -14px 0; } } @keyframes pass { 40% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--dot) 25%, transparent); } }
+  .stream .fresh { animation: arrive 1.6s ease-out; } @keyframes arrive { from { background: var(--bad-bg); translate: 0 -10px; } }
+  .alarmed #menu a[href="#incidents"] { animation: call 1.2s ease-out 2; } @keyframes call { 30% { background: var(--bad-bg); color: var(--bad); } }
+}

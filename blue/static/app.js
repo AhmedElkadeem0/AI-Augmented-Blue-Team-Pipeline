@@ -66,6 +66,7 @@ async function call(path, body) {
 
 const PAGES = ["overview", "quality", "sources", "activity"];
 function signOut() {
+  known_steps = null; arrived.clear();
   session++;
   store.clear(); me = null; $("me").textContent = ""; incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
@@ -94,7 +95,7 @@ async function refresh() {
     const first = $("menu").hidden;
     [incidents, findings, { devices }] = got;
     $("signin").hidden = true; $("menu").hidden = $("signout").hidden = false;
-    problem(""); first ? go() : draw();
+    news(); problem(""); first ? go() : draw();
   } catch (e) { problem(e.message); } finally { busy = false; }
 }
 
@@ -163,6 +164,41 @@ function choose(id) { selected = id; history.replaceState(null, "", `#${id}`); d
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const middle = list => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+// ---- live view: the newest attack as a path, and the alerts as they come in. Something moves only when it is new. ----
+let known_steps = null, arrived = new Set();
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const alerts = () => incidents.flatMap(i => i.timeline.map(s => ({ key: `${i.incident_id} ${s.technique} ${s.what}`, at: s.last, i, s }))).sort((a, b) => b.at.localeCompare(a.at));
+
+function news() {
+  const now = alerts().map(a => a.key);
+  const fresh = known_steps ? now.filter(k => !known_steps.has(k)) : [];
+  known_steps = new Set(now);
+  if (!fresh.length) return;
+  fresh.forEach(k => arrived.add(k));
+  setTimeout(() => fresh.forEach(k => arrived.delete(k)), 8000);
+  document.body.classList.add("alarmed"); setTimeout(() => document.body.classList.remove("alarmed"), 2400);
+}
+
+function attackPath() {
+  const i = [...incidents].sort((a, b) => pending(b) - pending(a) || b.detected_at_utc.localeCompare(a.detected_at_utc))[0];
+  if (!i) return h("section", { className: "path-box quiet" }, h("h3", null, "Attack path"), h("p", { className: "soft" }, "No attack seen. When Blue raises an incident, its path from the source to the target appears here."));
+  const [text, tone] = overall(i), patch = findings.find(f => f.finding.target_asset === i.target_asset && f.active), fresh = alerts().some(a => a.i === i && arrived.has(a.key));
+  const stop = (name, value, note, look) => h("li", { className: look }, h("span", { className: "soft" }, name), h("strong", null, value), h("span", { className: "soft" }, note));
+  const seen = i.timeline.reduce((n, s) => n + s.count, 0);
+  return h("section", { className: `path-box${fresh ? " fresh" : ""}${pending(i) ? " open" : ""}` }, h("div", { className: "path-top" }, h("h3", null, incidents.length > 1 ? "Attack path, most urgent incident" : "Attack path"), h("a", { id: "path-open", href: `#${i.incident_id}` }, "Open incident")),
+    h("ol", { className: "route" },
+      stop("Source", i.actor, i.timeline[0]?.first ? `First seen ${time(i.timeline[0].first)} UTC` : "", "from"),
+      stop("Technique", title(i), `${i.mitre_technique_ids.join(", ")}, ${plural(seen, "event")}`, "how"),
+      stop("Target", i.target_asset, i.asset ? `Tier ${i.asset.criticality_tier}, can be down ${i.asset.mtd_minutes} min` : "Not in the inventory", patch ? "to patched" : "to"),
+      stop("Blue", text, patch ? "The weakness is patched" : `Detected in ${i.mttd_sec < 1 ? "under 1 s" : lasting(i.mttd_sec)}`, `end ${tone}`)));
+}
+
+function stream() {
+  const list = alerts().slice(0, 6);
+  return h("section", { className: "stream" }, h("h3", null, "Latest alerts, times in UTC"), list.length ? h("ol", null, list.map(a => h("li", { className: `${LABEL[a.i.label]?.[1] || ""}${arrived.has(a.key) ? " fresh" : ""}` },
+    h("span", { className: "code" }, time(a.at)), h("a", { id: `s-${a.key.replace(/\W/g, "").slice(0, 90)}`, href: `#${a.i.incident_id}` }, a.s.what), h("span", { className: "soft" }, `${a.i.actor} → ${a.i.target_asset}`)))) : h("p", { className: "soft" }, "None yet. Alerts appear here as logs arrive."));
+}
+
 function overview() {
   const waiting = byUrgency().filter(pending), open = incidents.filter(i => i.residual_status === "open"), count = s => incidents.filter(i => i.residual_status === s).length;
   const patches = findings.filter(f => f.status === "open"), oldest = Math.min(...waiting.map(i => Date.parse(i.opened_at_utc)));
@@ -176,6 +212,7 @@ function overview() {
   const tiers = new Map(incidents.filter(i => i.asset).map(i => [i.target_asset, i.asset.criticality_tier]));
   const body = [
     h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
+    attackPath(),
     h("div", { className: "tiles" },
       tile("waiting", "Waiting for a decision", waiting.length, waiting.length ? `${waiting.filter(malicious).length} malicious. Longest wait ${lasting(Math.max(0, (Date.now() - oldest) / 1000))}` : "All decided", "pending"),
       tile("open", "Open, not contained", open.length, `${count("contained")} contained, ${count("rejected")} rejected`, "all"),
@@ -183,6 +220,7 @@ function overview() {
       time("mttd", "Time to detect", "mttd_sec", "No incidents yet", "from the first sign"),
       time("mttc", "Time to contain", "mttc_sec", "Nothing contained yet", "from the alert"),
       time("mttr", "Time to recover", "mttr_sec", "Nothing recovered yet", "from the alert")),
+    stream(),
     h("section", null, h("h3", null, "Decide first"), waiting.length ? h("ul", { className: "queue" }, waiting.slice(0, 5).map(i => h("li", null, h("a", { id: `q-${i.incident_id}`, href: `#${i.incident_id}` },
       h("span", { className: "badges" }, badge(label(i.label)), i.asset ? h("span", { className: "soft" }, `Tier ${i.asset.criticality_tier}`) : null),
       h("span", null, h("strong", null, title(i)), h("p", { className: "soft" }, `${i.actor} → ${i.target_asset}`)),
@@ -200,6 +238,7 @@ function overview() {
 function update(box, body) {
   const now = box.children;
   if (body.length === now.length && body.every((x, n) => x.isEqualNode(now[n]))) return;
+  if (body.length === now.length) { body.forEach((x, n) => { if (!x.isEqualNode(box.children[n]) && !box.children[n].contains(document.activeElement)) box.children[n].replaceWith(x); }); if (body.every((x, n) => x === box.children[n] || x.isEqualNode(box.children[n]))) return; }      // one part at a time, so that a running movement elsewhere goes on
   const focus = document.activeElement?.id;
   box.replaceChildren(...body);
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
@@ -587,7 +626,7 @@ for (const who of ["people", "all"]) $(`who-${who}`).onclick = () => {
 };
 $("signout").onclick = () => { problem(""); signOut(); };
 window.onhashchange = () => { if (!$("menu").hidden) go(); };
-setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+setInterval(() => { if (!document.hidden) refresh(); }, 2000);
 setInterval(checkAudit, 30000);
 checkAudit();
 store.token ? refresh() : signOut();
