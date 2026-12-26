@@ -1,7 +1,9 @@
 """The attack timeline and the command preview shown before a decision."""
 import json
 import random
+import time
 import unittest
+from datetime import datetime
 
 from blue import simulate as s
 from tests.common import pipeline
@@ -69,6 +71,12 @@ class Timeline(unittest.TestCase):
         after = p.view(i)["actions"]
         self.assertEqual([a["vendor_calls"] for a in after], before)
         self.assertEqual([a["preview"] for a in after], [[], []])
+
+    def test_waiting_time_is_real_time(self):
+        p = pipeline()
+        p.ingest(s.scenarios()[0]["linux"])
+        i, = p.incidents.values()
+        self.assertAlmostEqual(datetime.fromisoformat(p.view(i)["opened_at_utc"]).timestamp(), time.time(), delta=60)      # the logs are dated differently
 
     def test_incidents_saved_by_an_older_version(self):
         p = pipeline()

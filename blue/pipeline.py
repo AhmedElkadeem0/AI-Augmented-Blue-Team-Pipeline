@@ -445,5 +445,6 @@ class Pipeline:
     def view(self, i):
         return self.record(i) | {"actor": i["actor"], "label": i["label"], "brief": i["brief"], "timeline": i.get("timeline", []),
                                  "asset": i["asset"] and {k: i["asset"][k] for k in ("criticality_tier", "mtd_minutes")}, "automatic_from": self.soar.auto_confidence,
+                                 "opened_at_utc": iso(datetime.fromtimestamp(i["opened"], timezone.utc)),      # real time; the other times come from the logs
                                  "actions": [asdict(a) | {"preview": self.soar.preview(a, self.system_for(a, i)) if a.status == "pending_approval" else []} for a in i["actions"]],
                                  "recovery": i.get("recovery"), "ai_available": bool(self.ai), "ai_outside": self.ai and self.ai.outside, "ai_summary": self.ai_summary(i), "finding_ids": [f["finding"]["finding_id"] for f in self.linked(i)]}

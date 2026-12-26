@@ -16,7 +16,7 @@ const UNDO = { block_ip: "Unblock address", disable_user: "Enable account", isol
 const drafts = {};          // reasons being typed, so that a refresh never loses them
 const opened = new Set();      // undo sections the analyst opened, kept open across refreshes
 const writing = new Set(), aiErrors = {};      // AI summaries in progress, and why the last one failed
-let findings = [], incidents = [], selected = location.hash.slice(1), filter = "pending", shown = "", busy = false, session = 0;
+let findings = [], incidents = [], devices = [], page = "overview", selected = "", filter = "pending", shown = "", busy = false, session = 0;
 
 // Show control and direction-changing characters instead of obeying them: they can disguise a log line.
 const visible = s => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g,
@@ -66,11 +66,11 @@ async function call(path, body) {
 
 function signOut() {
   session++;
-  store.clear(); incidents = []; findings = []; shown = "";
+  store.clear(); incidents = []; findings = []; devices = []; shown = "";
   for (const k in drafts) delete drafts[k];
   for (const k in aiErrors) delete aiErrors[k];
-  $("detail").replaceChildren(); $("list").replaceChildren();
-  $("work").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
+  $("detail").replaceChildren(); $("list").replaceChildren(); $("overview").replaceChildren();
+  $("work").hidden = $("overview").hidden = $("menu").hidden = $("signout").hidden = true; $("signin").hidden = false; $("token").value = $("search").value = "";
   $("token").focus();
 }
 
@@ -79,11 +79,12 @@ async function refresh() {
   busy = true;
   const mine = session;
   try {
-    const got = await Promise.all([call("/api/v1/incidents"), call("/api/v1/findings")]);
+    const got = await Promise.all([call("/api/v1/incidents"), call("/api/v1/findings"), call("/api/v1/syslog")]);
     if (mine !== session) return;
-    [incidents, findings] = got;
-    $("signin").hidden = true; $("work").hidden = $("signout").hidden = false;
-    problem(""); draw();
+    const first = $("menu").hidden;
+    [incidents, findings, { devices }] = got;
+    $("signin").hidden = true; $("menu").hidden = $("signout").hidden = false;
+    problem(""); first ? go() : draw();
   } catch (e) { problem(e.message); } finally { busy = false; }
 }
 
@@ -95,14 +96,32 @@ async function checkAudit() {
   } catch { $("audit").className = "warn"; $("audit").textContent = "Audit log not checked"; }
 }
 
+const pending = i => i.residual_status === "pending_approval";
+const malicious = i => i.label === "malicious";
+const byUrgency = () => [...incidents].sort((a, b) => pending(b) - pending(a) || malicious(b) - malicious(a) || b.confidence - a.confidence || b.detected_at_utc.localeCompare(a.detected_at_utc));
+
+// The address after # is a page, or the incident or finding to open.
+function go() {
+  const to = location.hash.slice(1);
+  page = !to || to === "overview" ? "overview" : "incidents";
+  if (page === "incidents" && to !== "incidents") {
+    selected = to;
+    const i = incidents.find(x => x.incident_id === to);
+    if (findings.some(f => f.finding.finding_id === to)) filter = "findings";
+    else if (filter === "findings" || i && !pending(i)) filter = i && pending(i) ? "pending" : "all";      // so that the list shows it too
+  }
+  draw();
+}
+
 function draw() {
-  const pending = i => i.residual_status === "pending_approval";
-  const urgent = i => i.label === "malicious";
-  const order = [...incidents].sort((a, b) => pending(b) - pending(a) || urgent(b) - urgent(a) || b.confidence - a.confidence || b.detected_at_utc.localeCompare(a.detected_at_utc));
+  $("overview").hidden = page !== "overview"; $("work").hidden = page === "overview";
+  for (const a of $("menu").children) a.hash === `#${page}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  if (page === "overview") { overview(); return; }
+  const order = byUrgency();
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean), found = text => words.every(w => text.toLowerCase().includes(w));
   const list = order.filter(i => (filter === "all" || pending(i)) && found([title(i), i.actor, i.target_asset, i.label, i.incident_id, ...i.mitre_technique_ids].join(" ")));
   const reds = findings.filter(({ finding: f }) => found([f.finding_id, f.cwe_id, f.target_asset].join(" ")));
-  if (!selected && list.length && filter !== "findings") selected = list[0].incident_id;      // open the most urgent one
+  if (!selected) selected = (filter === "findings" ? reds[0]?.finding.finding_id : list[0]?.incident_id) || "";      // open the most urgent one
   const focus = document.activeElement?.id, at = document.activeElement?.selectionStart;
   $("filters").replaceChildren(...[["pending", "Needs a decision", incidents.filter(pending).length], ["all", "All", incidents.length], ["findings", "Red findings", findings.length]].map(([k, text, n]) =>
     h("button", { type: "button", id: `f-${k}`, "aria-pressed": String(filter === k), onclick: () => { filter = k; draw(); } }, `${text} (${n})`)));
@@ -127,6 +146,68 @@ function draw() {
 }
 
 function choose(id) { selected = id; history.replaceState(null, "", `#${id}`); draw(); }
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const middle = list => { const s = [...list].sort((a, b) => a - b), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+function overview() {
+  const waiting = byUrgency().filter(pending), open = incidents.filter(i => i.residual_status === "open"), count = s => incidents.filter(i => i.residual_status === s).length;
+  const patches = findings.filter(f => f.status === "open"), oldest = Math.min(...waiting.map(i => Date.parse(i.opened_at_utc)));
+  const tile = (id, name, value, note, to) => h(to ? "a" : "div", { id: `t-${id}`, className: `tile${id === "waiting" && waiting.length ? " wanted" : ""}`, ...(to && { href: "#incidents", onclick: () => { filter = to; selected = ""; } }) },
+    h("span", null, name), h("b", null, String(value)), h("span", { className: "soft" }, note));
+  const time = (id, name, key, none, what) => {
+    const known = incidents.map(i => i[key]).filter(x => x != null);
+    return tile(id, name, known.length ? lasting(middle(known)) : "–", known.length ? `Median of ${plural(known.length, "incident")}, ${what}` : none);
+  };
+  const names = new Map(incidents.flatMap(i => [...i.brief.attack.map(a => [a.id, a.name]), ...i.timeline.filter(s => s.technique && s.name).map(s => [s.technique, s.name])]));
+  const tiers = new Map(incidents.filter(i => i.asset).map(i => [i.target_asset, i.asset.criticality_tier]));
+  const body = [
+    h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
+    h("div", { className: "tiles" },
+      tile("waiting", "Waiting for a decision", waiting.length, waiting.length ? `${waiting.filter(malicious).length} malicious. Longest wait ${lasting(Math.max(0, (Date.now() - oldest) / 1000))}` : "All decided", "pending"),
+      tile("open", "Open, not contained", open.length, `${count("contained")} contained, ${count("rejected")} rejected`, "all"),
+      tile("findings", "Red findings to decide", patches.length, findings.length ? `${findings.filter(f => f.status === "mitigated").length} of ${findings.length} patched and proven` : "None received yet", "findings"),
+      time("mttd", "Time to detect", "mttd_sec", "No incidents yet", "from the first sign"),
+      time("mttc", "Time to contain", "mttc_sec", "Nothing contained yet", "from the alert"),
+      time("mttr", "Time to recover", "mttr_sec", "Nothing recovered yet", "from the alert")),
+    h("section", null, h("h3", null, "Decide first"), waiting.length ? h("ul", { className: "queue" }, waiting.slice(0, 5).map(i => h("li", null, h("a", { id: `q-${i.incident_id}`, href: `#${i.incident_id}` },
+      h("span", { className: "badges" }, badge(label(i.label)), i.asset ? h("span", { className: "soft" }, `Tier ${i.asset.criticality_tier}`) : null),
+      h("span", null, h("strong", null, title(i)), h("p", { className: "soft" }, `${i.actor} → ${i.target_asset}`)),
+      h("span", { className: "soft" }, i.actions.filter(a => a.status === "pending_approval").map(a => INTENT[a.intent] || a.intent).join(", ")))))) : h("p", null, "No proposed action is waiting."),
+      waiting.length > 5 ? h("p", { className: "soft" }, `And ${waiting.length - 5} more under Incidents.`) : null),
+    h("div", { className: "halves" },
+      ranked("Techniques seen", "Technique", incidents.flatMap(i => i.mitre_technique_ids), t => [names.get(t) || t, " ", h("span", { className: "code" }, t)]),
+      ranked("Machines targeted", "Machine", incidents.map(i => i.target_asset), t => [t === "unknown" ? "Not in the inventory" : t, tiers.has(t) ? h("span", { className: "soft" }, ` Tier ${tiers.get(t)}`) : null])),
+    feeds(),
+  ];
+  const now = $("overview").children;
+  if (body.length === now.length && body.every((x, n) => x.isEqualNode(now[n]))) return;
+  const focus = document.activeElement?.id;
+  $("overview").replaceChildren(...body);
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+
+function ranked(heading, column, keys, name) {
+  const counts = new Map();
+  for (const k of keys) counts.set(k, (counts.get(k) || 0) + 1);
+  const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), top = rows[0]?.[1];
+  return h("section", null, h("h3", null, heading), rows.length ? h("table", { className: "bars" },
+    h("thead", null, h("tr", null, h("th", null, column), h("th", null, "Incidents, uncertain ones included"))),
+    h("tbody", null, rows.slice(0, 8).map(([k, n]) => h("tr", null, h("td", null, name(k)), h("td", null, h("div", { className: "bar" }, h("i", { "aria-hidden": "true", style: `width:${80 * n / top}%` }), String(n))))))) : h("p", null, "None yet."),
+    rows.length > 8 ? h("p", { className: "soft" }, `And ${rows.length - 8} more.`) : null);
+}
+
+const QUIET = 600;      // seconds
+function feeds() {
+  return h("section", null, h("h3", null, "Devices sending logs"), devices.length ? h("div", { className: "scroll" }, h("table", null,
+    h("thead", null, h("tr", null, ["Device", "Type", "Last heard"].map(x => h("th", null, x)), ["Lines received", "Lines lost"].map(x => h("th", { className: "n" }, x)))),
+    h("tbody", null, devices.map(d => {
+      const quiet = d.last_seen == null ? null : Math.max(0, Date.now() / 1000 - d.last_seen), lost = d.dropped + d.failed + d.too_long;
+      return h("tr", null, h("td", null, d.address), h("td", null, SOURCE[d.source] || d.source),
+        h("td", null, tag(quiet == null ? ["Never heard", "warn"] : quiet > QUIET ? [`Quiet for ${lasting(quiet)}`, "warn"] : ["In the last 10 minutes", "good"])),
+        h("td", { className: "n" }, d.received.toLocaleString("en")), h("td", { className: "n" }, tag([lost.toLocaleString("en"), lost ? "bad" : ""])));
+    })))) : h("p", null, "No device is registered to send logs directly. Logs can still arrive through the API."));
+}
 
 function detail(i) {
   const facts = { "Source": i.actor, "Target": i.target_asset, "Detected": when(i.detected_at_utc), "Time to detect": lasting(i.mttd_sec),
@@ -318,7 +399,7 @@ $("signin").onsubmit = e => {
 };
 $("search").oninput = draw;
 $("signout").onclick = () => { problem(""); signOut(); };
-window.onhashchange = () => { selected = location.hash.slice(1); if (!$("work").hidden) draw(); };
+window.onhashchange = () => { if (!$("menu").hidden) go(); };
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 setInterval(checkAudit, 30000);
 checkAudit();
