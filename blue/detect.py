@@ -15,13 +15,11 @@ import shap
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 
 from . import timeline
-from .normalize import PERSISTENCE, PRIVILEGE, RAN
+from .normalize import PERSISTENCE, PRIVILEGE, RAN, odd_start
 
 WINDOW, STEP = 300, 60
 # Shells and raw-socket tools rarely open network connections themselves. A reverse shell does exactly that.
 SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "nc", "ncat", "netcat", "socat", "telnet"}
-# Folders any user can write to. Installed software does not start from here.
-WRITABLE = re.compile(r"\\users\\public\\|\\windows\\temp\\|\\appdata\\local\\temp\\|\\programdata\\[^\\]+\.(exe|dll|bat|ps1|vbs|js)\b|%(temp|tmp|public)%", re.I)
 USUAL_PORTS = {22, 25, 53, 80, 123, 443, 587, 3306, 5432, 6379, 8080, 8443}
 FEATURES = {
     "auth_failures": "failed logons",
@@ -125,8 +123,8 @@ def rules(events):
                          fails[-1:] + remote + [e for e in events if e.kind == "sudo"] + changes))
         elif changes and kind == "wmi_persist":
             hits.append((technique, "a WMI event subscription was created, which honest software seldom does", changes))
-        elif planted := [e for e in changes if WRITABLE.search(e.attrs.get("value", ""))]:
-            hits.append((technique, f"{name} starts a program from a folder that any user can write to", planted))
+        elif planted := [(why, e) for e in changes if (why := odd_start(kind, e.attrs.get("value", "")))]:
+            hits.append((technique, f"{name} {planted[0][0]}", [e for _, e in planted]))
     tricks = [e for e in events if e.kind == "sudo" and e.mitre_hint == "T1548.003"]
     if tricks:
         hits.append(("T1548.003", f"a command run with sudo can open a root shell or runs a program that any user can replace, {len(tricks)} time(s)", tricks))

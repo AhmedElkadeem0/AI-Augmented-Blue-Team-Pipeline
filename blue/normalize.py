@@ -3,6 +3,7 @@
 DEP-02: exercise tags are cut from the line before parsing and stored in
 Event.correlation. Detection code never reads correlation or raw_log.
 """
+import html
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -91,10 +92,45 @@ WINDOWS = {(SECURITY, 4624): "auth_ok", (SECURITY, 4625): "auth_fail", (SECURITY
 PERSISTENCE = {"cron_write": ("T1053.003", "cron"), "systemd_write": ("T1543.002", "a systemd unit"), "registry_run": ("T1547.001", "a Registry autostart key"),
                "wmi_persist": ("T1546.003", "a WMI event subscription"), "task_create": ("T1053.005", "a scheduled task"), "service_install": ("T1543.003", "a Windows service")}
 AUTOSTART = re.compile(r"\\currentversion\\(run|runonce|policies\\explorer\\run)(\\|$)|\\winlogon(\\(shell|userinit))?$|\\image file execution options\\", re.I)
+SERVICE_IMAGE = re.compile(r"\\services\\[^\\]+\\imagepath$", re.I)
+# Folders any user can write to. Installed software does not start from here.
+WRITABLE = (r"\\users\\public\\|\\windows\\temp\\|\\appdata\\local\\temp\\|\\programdata\\[^\\]+\.(exe|dll|bat|ps1|vbs|js)\b|%(temp|tmp|public)%"
+            r"|(?<![\w\\])[a-z]:\\(temp|tmp|perflogs)\\")
+ENCODED = r"\s[-/]e(c|n|nc|nco\w*)?\s+[a-z0-9+/=]{16,}"
+# Ways to start code that honest tasks and services have little use for. An ordinary `powershell -File` or `cmd /c` task is not here.
+TRICK = ENCODED + r"|\bmshta(\.exe)?\s|downloadstring|downloadfile|invoke-expression|\biex\b|frombase64string|\bscrobj\b|javascript:|[-/]urlcache|\\\\\.\\pipe\\|\\(admin|c)\$\\"
+# A service must answer Windows, which a command interpreter cannot do. Attack tools use one anyway, to run a single command as SYSTEM.
+INTERPRETER = r"\b(cmd|powershell|pwsh|mshta|wscript|cscript|regsvr32)(\.exe)?(?![\w.\\])|%comspec%"
+ODD_STARTS = [(why, kinds, re.compile(p, re.I)) for why, kinds, p in (
+    ("starts a program from a folder that any user can write to", None, WRITABLE),
+    ("starts code in a way that honest software seldom uses", None, TRICK),
+    ("starts a command interpreter, which is not a real service", {"service_install"}, r"^\s*([a-z]:\\[^/]*\\|%\w+%\\[^/]*\\|\\\S*\\)?(" + INTERPRETER + ")"),
+    ("belongs to a tool that runs commands on other machines", {"service_install"}, r"\b(psexesvc|remcomsvc|paexec|csexecsvc|winexesvc)"))]
+
+
+def odd_start(kind, value):
+    """Why the program that a task, service or autostart entry runs is suspicious, or None."""
+    plain = re.sub(r"[\^\"']", "", value)
+    return next((why for why, kinds, p in ODD_STARTS if (not kinds or kind in kinds) and p.search(plain)), None)
+
+
+def task_action(content):
+    """The programs a scheduled task starts. Its XML also holds free text and settings, which say nothing about that."""
+    found = re.findall(r"<(?:Command|Arguments)>([^<]*)", content)
+    return html.unescape(" ".join(found)) if found else content
+
+
 # Command lines with few honest uses, each with its technique. The parts must follow each other on one line.
 # Compared after removing ^ and quotes, which cmd.exe ignores.
 COMMANDS = [(technique, [re.compile(p, re.I) for p in parts]) for technique, *parts in (
-    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b", r"\s[-/]e(c|n|nc|nco\w*)?\s+[a-z0-9+/=]{16,}"),
+    ("T1053.005", r"\bschtasks(\.exe)?\b", r"\s/tr\s", WRITABLE + "|" + TRICK),
+    ("T1053.005", r"\bschtasks(\.exe)?\b", r"\s/create\b", r"\s/s\s"),
+    ("T1053.005", r"\bschtasks(\.exe)?\b", r"\s/s\s", r"\s/create\b"),
+    ("T1053.005", r"\bnew-scheduledtaskaction\b", WRITABLE + "|" + TRICK),
+    ("T1543.003", r"\bsc(\.exe)?\s+(\\\\\S+\s+)?(create|config)\b", r"\bbinpath\s*=", WRITABLE + "|" + TRICK + "|" + INTERPRETER),
+    ("T1543.003", r"\bsc(\.exe)?\s+\\\\\S+\s+create\b"),
+    ("T1543.003", r"\bnew-service\b", r"\s-b\w*\s", WRITABLE + "|" + TRICK + "|" + INTERPRETER),
+    ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b", ENCODED),
     ("T1059.001", r"\b(powershell|pwsh)(\.exe)?\b", r"downloadstring|downloadfile|invoke-expression|\biex\b"),
     ("T1003.001", r"comsvcs(\.dll)?\W+(minidump|#\+?24)"),
     ("T1003.001", r"\blsass\b", r"\.dmp"),
@@ -196,6 +232,9 @@ def windows_event(event_id, computer, when, data, provider):
         command = data.get("CommandLine") or ""
         plain = re.sub(r"[\^\"']", "", command)
         hint, proof = command_hint(plain)
+        parent, image = (data.get("ParentImage") or data.get("ParentProcessName") or "").lower(), data.get("NewProcessName") or data.get("Image") or ""
+        if not hint and parent.endswith("\\services.exe") and odd_start("service_install", image):
+            hint, proof = "T1543.003", image      # Windows itself starts services, so this command is one
         attrs = {"command": command[:2000]} | ({"proof": proof} if hint else {})
     elif kind == "script":
         text = data["ScriptBlockText"]
@@ -204,11 +243,15 @@ def windows_event(event_id, computer, when, data, provider):
     elif kind == "registry_run":
         key = data.get("TargetObject") or f"{data['ObjectName']}\\{data.get('ObjectValueName', '')}"
         attrs = {"key": key, "value": (data.get("Details") or data.get("NewValue") or "")[:2000]}
-        if not AUTOSTART.search(key):
+        if SERVICE_IMAGE.search(key) and odd_start("service_install", attrs["value"]):
+            kind, hint = "service_install", PERSISTENCE["service_install"][0]      # only the odd ones: Windows changes these keys often
+        elif not AUTOSTART.search(key):
             kind, hint = "registry_other", None
     elif kind in ("wmi_persist", "task_create", "service_install"):
         attrs = {"name": data.get("Name") or data.get("TaskName") or data.get("ServiceName") or data.get("Consumer") or "",
-                 "value": (data.get("Destination") or data.get("Query") or data.get("TaskContent") or data.get("ServiceFileName") or data.get("ImagePath") or "")[:2000]}
+                 "value": (data.get("Destination") or data.get("Query") or task_action(data.get("TaskContent") or "") or data.get("ServiceFileName") or data.get("ImagePath") or "")[:8000]}
+        if kind == "task_create":
+            attrs["proof"] = "Command"      # the analyst should see this part of the long record
     elif kind == "kerberos_tgs":
         attrs = {"spn": data["ServiceName"], "rc4": data["TicketEncryptionType"].lower() == "0x17"}
     return dict(when=moment, src_ip=ip if ip not in ("", "-") else None,

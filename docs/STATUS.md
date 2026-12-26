@@ -3,7 +3,7 @@
 | Feature | State |
 |---|---|
 | M05-01..04 collection and normalisation | FortiGate, Cisco, Suricata, Windows (Security, Sysmon, service installs) and Linux (sshd, sudo, auditd for cron, systemd, sudo rules, setuid files and outbound connections) parsers done. Linux and Suricata also read real logs. Windows also reads PowerShell script logs (4104). No Windows machine of our own; tested on 125 attack logs recorded by others (`data/recorded`) |
-| M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. On the 125 recorded Windows attacks, 43 are flagged (`data/evaluation_recorded.json`) |
+| M06-01 rules, M06-02 ML and logon graph, M06-03 XAI | Done. On the 125 recorded Windows attacks, 47 are flagged (`data/evaluation_recorded.json`) |
 | M06-04 triage | Done, with an optional AI summary from a local model. Tested with `llama3.2` (3B) through Ollama |
 | M06-05 confusion matrix and trade-off | Done on synthetic data. Shown on the Detection quality page |
 | M07-01 vendor abstraction | `block_ip`, `disable_user` and `isolate_host` calls, and the calls to undo them, are generated for FortiGate, ASA, Linux and Windows. `block_ip` and `isolate_host` are also carried out for real on the Ubuntu lab VM, confirmed there and undone. Nothing has been sent to a FortiGate, ASA, Windows machine or domain |

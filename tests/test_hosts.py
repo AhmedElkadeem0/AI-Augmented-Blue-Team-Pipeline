@@ -132,6 +132,38 @@ class Windows(unittest.TestCase):
             with self.assertRaises(ParseError):
                 make(i, provider)
 
+    def test_service_and_task_commands(self):
+        for command, want in {
+            r'schtasks /create /tn Updater /tr "C:\Users\Public\a.exe" /sc minute': "T1053.005", r"schtasks.exe /Create /S 10.10.0.61 /TN x /TR notepad.exe": "T1053.005",
+            r"schtasks /create /tn x /tr 'powershell -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0A'": "T1053.005", r"sc.exe \\files01 create x binPath= C:\x.exe": "T1543.003",
+            r'sc create x binPath= "cmd.exe /c whoami"': "T1543.003", r"sc config spooler binpath= C:\Windows\Temp\a.exe": "T1543.003",
+            r'schtasks /create /tn Backup /tr "powershell.exe -File C:\Scripts\backup.ps1" /sc daily': None, r"schtasks /query /s files01": None, r"schtasks /run /tn Backup": None,
+            r'sc create App binPath= "C:\Program Files\App\app.exe" start= auto': None, r"sc query spooler": None, r"sc \\files01 query": None, r"sc config spooler start= disabled": None,
+            r"C:\tools\disc create x": None}.items():
+            self.assertEqual(normalize(*s.proc(T, "u", "app01", command)).mitre_hint, want, command)
+        make = lambda parent, image: normalize("windows", json.dumps({"TimeCreated": "2026-12-01T00:00:10+00:00", "EventID": 4688, "Computer": "APP01", "EventData": {"NewProcessName": image, "ParentProcessName": parent, "CommandLine": "x"}}))
+        services, shell = r"C:\Windows\System32\services.exe", r"C:\Windows\System32\cmd.exe"
+        self.assertEqual([make(services, shell).mitre_hint, make(services, r"C:\Windows\System32\svchost.exe").mitre_hint, make(r"C:\Windows\explorer.exe", shell).mitre_hint], ["T1543.003", None, None])
+
+    def test_odd_services_and_tasks(self):
+        login = [s.logon(T, "u", "10.20.0.9", True, "app01")]
+        found = lambda how, value: techniques(login + [s.persist(T + 5, "u", "app01", how, value)])
+        for value in (r"%COMSPEC% /Q /c echo x ^> \\127.0.0.1\C$\__output", r'"C:\Windows\System32\cmd.exe" /c a', "powershell.exe -File C:\\a.ps1", r"%SystemRoot%\PSEXESVC.exe", r"C:\Temp\a.exe"):
+            self.assertEqual(found("service", value), ["T1543.003"], value)
+        for value in (r"C:\Program Files\App\app.exe --cmd run", r"%SystemRoot%\system32\svchost.exe -k netsvcs", r"C:\Data\temp\app.exe", r"\??\C:\Windows\system32\drivers\a.sys"):
+            self.assertEqual(found("service", value), [], value)
+        for value, want in ((r"powershell.exe</Command><Arguments>-File C:\Scripts\backup.ps1</Arguments>", []), ("cmd.exe", []), ("mshta.exe</Command><Arguments>http://x/a.hta</Arguments>", ["T1053.005"]),
+                            ("powershell.exe</Command><Arguments>-e SQBFAFgAIAAoAE4AZQB3AC0A</Arguments>", ["T1053.005"])):
+            self.assertEqual(found("task", value), want, value)
+        described = "<Description>" + r"clears C:\Windows\Temp\ " * 400 + "</Description>"
+        self.assertEqual(techniques(login + [s.persist(T + 5, "u", "app01", "task", f"a.exe</Command>{described}<Command>b.exe")]), [])      # only what is started counts
+        self.assertEqual(techniques(login + [s.persist(T + 5, "u", "app01", "task", f"a.exe</Command>{described}<Command>C:\\Users\\Public\\b.exe")]), ["T1053.005"])
+
+    def test_service_in_the_registry(self):
+        make = lambda image: normalize("windows", json.dumps({"TimeCreated": "2026-12-01T00:00:10+00:00", "EventID": 13, "Computer": "APP01", "Provider": SYSMON,
+                                                             "EventData": {"TargetObject": r"HKLM\System\CurrentControlSet\Services\x\ImagePath", "Details": image}}))
+        self.assertEqual([make("cmd.exe /c a").mitre_hint, make(r"C:\Program Files\App\app.exe").kind], ["T1543.003", "registry_other"])
+
     def script(self, text, at=5, host="APP01"):
         return "windows", json.dumps({"TimeCreated": f"2026-12-01T00:00:{at:02}+00:00", "EventID": 4104, "Computer": host, "Provider": "Microsoft-Windows-PowerShell", "EventData": {"ScriptBlockText": text, "Path": ""}})
 
@@ -163,7 +195,7 @@ class Windows(unittest.TestCase):
         self.assertLessEqual(max(len(e.raw_log) for e in p.events), 2000)
 
     def test_hostile_scripts_do_not_stall_the_parser(self):
-        for text in ("powershell -e ", "iex ", "' + ", "lsass ", "wmic ", "set-mppreference ", "net user ", "a\n", "' ", "net.sockets.tcpclient "):
+        for text in ("powershell -e ", "schtasks /tr ", "schtasks /s /create ", "sc \\\\x create binpath= ", "new-service -b ", "iex ", "' + ", "lsass ", "wmic ", "set-mppreference ", "net user ", "a\n", "' ", "net.sockets.tcpclient "):
             began = time.perf_counter()
             normalize(*self.script(text * (60000 // len(text))))
             self.assertLess(time.perf_counter() - began, 2, text)

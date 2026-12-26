@@ -1,5 +1,5 @@
 {
- "code": "000b5958d9681313",
+ "code": "6500a41d8e99b514",
  "data": "https://github.com/splunk/attack_data at 5950536c6392deaf5332da997ce41c48f4ac4e05",
  "outcomes": {
   "named": "flagged, right technique",
@@ -9,9 +9,9 @@
  },
  "recordings": 125,
  "totals": {
-  "named": 35,
-  "flagged": 8,
-  "missed": 66,
+  "named": 40,
+  "flagged": 7,
+  "missed": 62,
   "unread": 16
  },
  "malicious": 9,
@@ -29,8 +29,8 @@
    "unread": 0
   },
   "T1053.005": {
-   "named": 1,
-   "flagged": 1,
+   "named": 2,
+   "flagged": 0,
    "missed": 10,
    "unread": 2
   },
@@ -65,9 +65,9 @@
    "unread": 2
   },
   "T1543.003": {
-   "named": 0,
+   "named": 4,
    "flagged": 0,
-   "missed": 7,
+   "missed": 3,
    "unread": 1
   },
   "T1546.003": {
@@ -260,10 +260,10 @@
    "recording": "schtasks/windows-sysmon.log",
    "events": 410,
    "events_read": 26,
-   "outcome": "flagged",
+   "outcome": "named",
    "label": "uncertain",
    "named": [
-    "T1047"
+    "T1053.005"
    ]
   },
   {
@@ -1121,27 +1121,33 @@
    "recording": "atomic_red_team/4688-remote-service-create-windows-security.log",
    "events": 2,
    "events_read": 2,
-   "outcome": "missed",
-   "label": "benign",
-   "named": []
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1543.003"
+   ]
   },
   {
    "technique": "T1543.003",
    "recording": "atomic_red_team/remcom_windows-system.log",
    "events": 2,
    "events_read": 2,
-   "outcome": "missed",
-   "label": "benign",
-   "named": []
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1543.003"
+   ]
   },
   {
    "technique": "T1543.003",
    "recording": "atomic_red_team/remote_service_create_windows-sysmon.log",
    "events": 2,
    "events_read": 2,
-   "outcome": "missed",
-   "label": "benign",
-   "named": []
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1543.003"
+   ]
   },
   {
    "technique": "T1543.003",
@@ -1175,9 +1181,11 @@
    "recording": "windows_krbrelayup_service_creation/windows-xml.log",
    "events": 3,
    "events_read": 3,
-   "outcome": "missed",
-   "label": "benign",
-   "named": []
+   "outcome": "named",
+   "label": "uncertain",
+   "named": [
+    "T1543.003"
+   ]
   },
   {
    "technique": "T1546.003",
