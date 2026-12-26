@@ -228,7 +228,7 @@ function attackPath() {
 
 function hero(waiting) {
   const last = alerts()[0], blips = incidents.slice(0, 6);
-  return h("header", { className: "hero" }, h("div", null, h("p", { className: "live" }, "Blue SOC is watching"), h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
+  return h("header", { className: "hero" }, h("div", null, h("p", { className: "live" }, "VIGEX is watching"), h("h2", null, waiting.length ? `${plural(waiting.length, "incident")} ${waiting.length === 1 ? "needs" : "need"} your decision` : incidents.length ? "Nothing is waiting for you" : "No incidents yet"),
     h("p", null, last ? `Last alert at ${time(last.at)} UTC, from ${last.i.actor} to ${last.i.target_asset}.` : "Blue reads the logs as they arrive and raises an incident when it sees an attack."),
     waiting.length ? h("a", { id: "hero-go", className: "go", href: `#${waiting[0].incident_id}` }, "Review now", icon("arrow")) : null),
     h("div", { className: "radar", "aria-hidden": "true" }, h("i", { className: "sweep" }), blips.map((i, n) => h("i", { className: `blip b${n}${pending(i) ? " hot" : ""}` }))));
@@ -661,10 +661,12 @@ function form(key, choices, timed) {
   return h("div", null, h("label", { htmlFor: reason.id }, `Reason, recorded as ${me.name}`), reason, timed ? [h("label", { htmlFor: minutes.id }, "How long, if approved"), minutes] : null, h("div", { className: "buttons" }, buttons), error);
 }
 
-$("signin").onsubmit = e => {
+const reveal = on => { $("password").type = on ? "text" : "password"; $("reveal").textContent = on ? "Hide" : "Show"; $("reveal").setAttribute("aria-pressed", on); };
+$("reveal").onclick = () => { reveal($("password").type === "password"); $("password").focus(); };
+$("signin").querySelector("form").onsubmit = e => {
   e.preventDefault();
-  const button = $("signin").querySelector("button"), mine = ++session;
-  button.disabled = true; problem(""); me = null;
+  const button = $("signin").querySelector(".primary"), mine = ++session;
+  button.disabled = true; reveal(false); problem(""); me = null;
   signIn($("user").value, $("password").value).then(token => { if (mine !== session) return; store.token = token; $("password").value = ""; refresh(); })
     .catch(e => { problem(e.message); $("password").select(); }).finally(() => { button.disabled = false; });
 };
@@ -684,7 +686,7 @@ store.token ? refresh() : signOut();
 
 // Inside the integrated stack (purple-Ledger) Blue and GRC have these two fixed addresses, and the page links to the other systems.
 if (location.hostname === "127.0.0.1" && ["8421", "8429"].includes(location.port)) {
-  const to = (port, text, name) => h("a", { href: `http://127.0.0.1:${port}/`, className: name, ...(location.port === String(port) && { "aria-current": "true" }) }, text);
-  document.body.prepend(h("nav", { className: "suite", "aria-label": "Systems" }, to(8400, "Command Center", ""), to(8787, "Red", "red"), to(8421, "Blue", "blue"), to(8429, "GRC", "grc")));
+  const to = (port, text, name, role) => h("a", { href: `http://127.0.0.1:${port}/`, className: name, ...(location.port === String(port) && { "aria-current": "true" }) }, text, role && h("small", null, role));
+  document.body.prepend(h("nav", { className: "suite", "aria-label": "Systems" }, to(8400, "Command Center", ""), to(8787, "ARTEX", "red", "Red"), to(8421, "VIGEX", "blue", "Blue"), to(8429, "LEDGEX", "grc", "GRC")));
   document.body.classList.add("connected");
 }

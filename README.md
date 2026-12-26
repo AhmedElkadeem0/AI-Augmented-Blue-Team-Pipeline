@@ -1,4 +1,4 @@
-# Blue SOC: CNC 411 defence pipeline
+# VIGEX, the Blue SOC: CNC 411 defence pipeline
 
 Reads FortiGate, Cisco, Suricata, Windows/AD and Linux logs, detects attacks with rules and machine learning,
 explains each alert, and contains threats behind a safety gate. Lab use only.

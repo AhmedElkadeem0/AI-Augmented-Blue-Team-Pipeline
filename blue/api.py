@@ -53,7 +53,7 @@ async def start(app):
         state["pipeline"].store.close()
 
 
-app = FastAPI(title="Blue SOC (CNC 411)", lifespan=start)
+app = FastAPI(title="VIGEX, the Blue SOC (CNC 411)", lifespan=start)
 
 
 class Screen(StaticFiles):

@@ -29,8 +29,6 @@ input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: block; font-weight: 600; margin-top: 12px; }
 
-#signin { max-width: 400px; margin: 10vh auto; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-#signin button { margin-top: 18px; }
 
 #work { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; }
 
@@ -137,11 +135,10 @@ pre { margin: 4px 0 12px; padding: 8px 10px; background: var(--bg); border-radiu
   --text: light-dark(#1b1724, #f1eef7); --soft: light-dark(#635c72, #a9a1b9); --accent: light-dark(#1b5fc9, #7fb2ff); --on-accent: light-dark(#fff, #0d1a2e); --top: 0px;
 }
 body { font-family: Geist, system-ui, sans-serif; }
-h2 { font-size: 24px; font-weight: 600; letter-spacing: -.015em; } h3 { font-size: 16px; font-weight: 600; } section h2, #signin h2, dialog h2 { font-size: 20px; }
-section, .tile, #signin, dialog { border-radius: 12px; } section { padding: 20px; } .tile { padding: 16px 18px; } .tile b { font-size: 32px; letter-spacing: -.02em; }
+h2 { font-size: 24px; font-weight: 600; letter-spacing: -.015em; } h3 { font-size: 16px; font-weight: 600; } section h2, dialog h2 { font-size: 20px; }
+section, .tile, dialog { border-radius: 12px; } section { padding: 20px; } .tile { padding: 16px 18px; } .tile b { font-size: 32px; letter-spacing: -.02em; }
 button, input, select, textarea { border-radius: 8px; } button { font-weight: 500; } input, select, textarea { background: var(--panel); }
 .badge { background: var(--sunk); font-weight: 500; } tbody tr:hover { background: color-mix(in srgb, var(--sunk) 55%, transparent); }
-#signin { padding: 28px; }
 h1 { display: flex; align-items: center; gap: 9px; font-weight: 600; }
 h1::before { content: ""; width: 28px; height: 28px; border-radius: 8px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z'/%3E%3C/svg%3E") center / 18px no-repeat var(--mark); } :root { --mark: #1b5fc9; }
 #menu a { display: flex; align-items: center; gap: 10px; font-weight: 500; border-radius: 8px; color: var(--soft); }
@@ -182,7 +179,7 @@ nav:not(.suite) { top: var(--top); max-height: calc(100vh - var(--top)); } #list
 body { background: var(--bg); }
 body::before { content: ""; position: fixed; inset: -20%; z-index: -1; background: radial-gradient(34% 40% at 28% 26%, #6f8cff55, transparent), radial-gradient(32% 38% at 78% 22%, #c77dff44, transparent), radial-gradient(38% 40% at 62% 82%, #5fd8ff44, transparent); }
 .suite, body > header { background: #ffffffd9; backdrop-filter: blur(16px); } .suite a[aria-current] { background: linear-gradient(90deg, color-mix(in srgb, var(--dot) 16%, #fff), #fff); }
-section, .tile, #signin, dialog { border-color: var(--line); border-radius: 16px; box-shadow: var(--shade); } input, select, textarea { border-color: #8b90ad; }
+section, .tile, dialog { border-color: var(--line); border-radius: 16px; box-shadow: var(--shade); } input, select, textarea { border-color: #8b90ad; }
 h1::before { background-color: var(--accent); background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%203l8%203v6c0%205-4%208-8%209-4-1-8-4-8-9V6z%27/%3E%3C/svg%3E"), linear-gradient(135deg, var(--accent), var(--violet)); background-size: 18px, 100%; background-position: center; background-repeat: no-repeat; }
 #menu a { border-radius: 10px; transition: background-color .2s, color .2s, translate .2s; } #menu a:hover { translate: 3px 0; }
 #menu a[aria-current] { color: #fff; background: linear-gradient(100deg, var(--accent), var(--violet), var(--accent)) 0 0 / 220% 100%; box-shadow: 0 8px 18px -8px var(--accent); }
@@ -210,11 +207,10 @@ thead th { background: var(--sunk); padding-block: 9px; } thead th:first-child, 
 .spectrum ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 12px 0 0; padding: 0; } .spectrum li { display: flex; align-items: baseline; gap: 8px; margin: 0; } .spectrum li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, var(--tone), var(--end)); } .spectrum strong { font-size: 22px; font-variant-numeric: tabular-nums; } .spectrum li span, .zero strong { color: var(--soft); }
 .s0 { --tone: #a5abc6; --end: #c3c8dd; } .s1 { --tone: #10a970; --end: #3ad0a0; } .s2 { --tone: #6aae2c; --end: #a9d54a; } .s3 { --tone: #f59e0b; --end: #fbc04a; } .s4 { --tone: #f0563f; --end: #fb8a5c; } .s5 { --tone: #c21d6b; --end: #ef3f7f; }
 
-#signin { position: relative; border: 0; width: calc(100% - 40px); max-width: 440px; padding: 34px; } #signin::before { content: ""; position: absolute; inset: -3px; z-index: -1; border-radius: 19px; background: linear-gradient(110deg, #2349e0, #6a2fe0 45%, #b02bc4 78%, #2349e0) 0 0 / 260% 100%; } #signin { background: var(--panel); background-clip: padding-box; isolation: auto; } #signin .primary { width: 100%; padding: 10px; } #signin p { margin-top: 10px; }
 @media (max-width: 800px) { .hero { padding: 22px 20px; } .hero .radar, .hero .ring { display: none; } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile { padding: 14px; } .tile b { font-size: 28px; } .tile > .ico { top: 17px; right: 15px; width: 18px; height: 18px; } .tile::before { top: 8px; right: 6px; width: 36px; height: 36px; } }
 @media (prefers-reduced-motion: no-preference) {
   body::before { animation: drift 26s ease-in-out infinite alternate; } @keyframes drift { to { translate: 7% 6%; rotate: 14deg; scale: 1.12; } }
-  .hero, .tile.rich, #menu a[aria-current], #signin::before { animation: flow 14s ease-in-out infinite alternate; } @keyframes flow { to { background-position: 100% 0; } }
+  .hero, .tile.rich, #menu a[aria-current] { animation: flow 14s ease-in-out infinite alternate; } @keyframes flow { to { background-position: 100% 0; } }
   .rich::after { animation: shine 7s ease-in-out infinite; } .g2::after { animation-delay: .5s; } .g3::after { animation-delay: 1s; } @keyframes shine { 0%, 62% { translate: -100% 0; } 90%, 100% { translate: 100% 0; } }
   .live::before { animation: beat 1.8s ease-out infinite; } @keyframes beat { from { box-shadow: 0 0 0 0 #7dffb899; } to { box-shadow: 0 0 0 12px #7dffb800; } }
   .enter > * { animation: rise .6s cubic-bezier(.2, .8, .2, 1) backwards; } .enter > :nth-child(2) { animation-delay: .07s; } .enter > :nth-child(3) { animation-delay: .14s; } .enter > :nth-child(4) { animation-delay: .21s; } .enter > :nth-child(n+5) { animation-delay: .28s; } @keyframes rise { from { opacity: 0; translate: 0 22px; } }
@@ -256,3 +252,28 @@ thead th { background: var(--sunk); padding-block: 9px; } thead th:first-child, 
 @media (max-width: 800px) { .route li { padding-top: 0; } .route li:not(:last-child)::after { right: auto; width: 3px; } }
 @media (prefers-reduced-motion: no-preference) { .sweep { animation: turn 4s linear infinite; } @keyframes turn { to { rotate: 360deg; } } .blip.hot { animation: blink 1.3s ease-in-out infinite; } @keyframes blink { 50% { scale: 1.6; opacity: .55; } }
   .path-box.open .route li:not(:last-child)::after { animation: stream 1.6s linear infinite; } @keyframes stream { from { background-position: 100% 0; } to { background-position: -100% 0; } } }
+/* The sign-in page: the name and its mark on the left, the form on the right. */
+h1::before { background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27 fill=%27none%27 stroke=%27white%27 stroke-width=%275%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M32 5l23 8v18c0 14-9 23-23 28C18 54 9 45 9 31V13z%27/%3E%3Cpath d=%27M20 23l12 21 12-21%27/%3E%3Ccircle cx=%2732%27 cy=%2722%27 r=%273.4%27 fill=%27white%27 stroke=%27none%27/%3E%3C/svg%3E"), linear-gradient(135deg, #1c3fd6, #5b2be0 45%, #a02bd0 80%, #1c3fd6); } h1 { letter-spacing: .06em; } h1 small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--soft); }
+#signin { position: fixed; inset: var(--top) 0 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); background: #fff; overflow-y: auto; }
+.brand { position: relative; overflow: hidden; isolation: isolate; display: grid; align-content: center; justify-items: center; gap: 10px; padding: 32px; text-align: center; color: #fff; background: linear-gradient(135deg, #1c3fd6, #5b2be0 45%, #a02bd0 80%, #1c3fd6) 0 0 / 260% 260%; }
+.brand::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#ffffff14 1px, transparent 1px) 0 0 / 100% 44px, linear-gradient(90deg, #ffffff14 1px, transparent 1px) 0 0 / 44px 100%; mask: radial-gradient(circle at 50% 42%, #000, transparent 72%); }
+.brand p { font-size: 19px; text-wrap: balance; } .word { font-size: clamp(34px, 3.6vw, 52px); line-height: 1.1; font-weight: 600; letter-spacing: .3em; margin-right: -.3em; }
+.orbit { position: relative; display: grid; place-items: center; width: min(330px, 30vw, 42vh); aspect-ratio: 1; margin-bottom: 8px; } .orbit > * { grid-area: 1 / 1; } .mark { width: 31%; filter: drop-shadow(0 8px 22px #0005); }
+.orbit i { position: relative; aspect-ratio: 1; width: 100%; border: 1px solid #ffffff4d; border-radius: 50%; } .orbit i:nth-child(2) { width: 76%; } .orbit i:nth-child(3) { width: 52%; }
+#signin form { align-self: center; justify-self: center; width: min(420px, 100% - 48px); padding: 40px 0; }
+#signin h2 { font-size: 32px; letter-spacing: -.025em; } #signin h2 + p { margin: 6px 0 26px; font-size: 16px; color: var(--soft); }
+#signin label { display: block; margin: 16px 0 6px; font-weight: 600; } #signin input { width: 100%; height: 48px; padding: 0 14px 0 44px; font-size: 16px; border-radius: 12px; background: #fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%235c607c%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M12 4a4 4 0 100 8 4 4 0 000-8M4 21c1-9 15-9 16 0%27/%3E%3C/svg%3E") 14px center / 19px no-repeat; transition: border-color .2s, box-shadow .2s; }
+#signin #password { padding-right: 76px; background-image: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%235c607c%27 stroke-width=%271.8%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M5 11h14v10H5zM8 11V7a4 4 0 018 0v4%27/%3E%3C/svg%3E"); } #signin input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.secret { position: relative; } #reveal { position: absolute; inset: 7px 7px 7px auto; padding: 0 12px; border: 0; background: var(--sunk); border-radius: 8px; font-size: 13px; }
+#signin .primary { width: 100%; height: 48px; margin: 24px 0 16px; font-size: 16px; font-weight: 600; border-radius: 12px; } #signin .primary:disabled { opacity: .65; }
+body:has(#signin:not([hidden])) { overflow: hidden; } body:has(#signin:not([hidden])) #problem { position: fixed; z-index: 3; top: calc(var(--top) + 24px); left: calc(100% * 17 / 24); translate: -50% 0; width: min(420px, 100% - 32px); padding: 12px 16px; border: 1px solid; border-radius: 12px; background: var(--bad-bg, #ffe5ea); box-shadow: var(--shade); }
+@media (max-width: 800px) { #signin { grid-template-columns: minmax(0, 1fr); align-content: start; } .brand { padding: 18px 20px 22px; gap: 4px; } .orbit { width: 120px; margin-bottom: 4px; } .word { font-size: 28px; } .brand p { font-size: 15px; } #signin form { padding: 26px 0; } #signin h2 { font-size: 26px; } #signin h2 + p { margin-bottom: 16px; } body:has(#signin:not([hidden])) #problem { left: 50%; top: calc(var(--top) + 12px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .brand { animation: wash 16s ease-in-out infinite alternate; } @keyframes wash { to { background-position: 100% 100%; } }
+  .mark { animation: float 5s ease-in-out infinite alternate; } @keyframes float { from { translate: 0 4px; } to { translate: 0 -6px; } }
+  .mark path { stroke-dasharray: 200; animation: draw 1.6s ease-out backwards; } @keyframes draw { from { stroke-dashoffset: 200; } }
+  .orbit i { animation: turn 26s linear infinite; } .orbit i:nth-child(2) { animation-duration: 17s; animation-direction: reverse; } .orbit i:nth-child(3) { animation-duration: 11s; } @keyframes turn { to { rotate: 1turn; } }
+  #signin form > * { animation: enter .6s cubic-bezier(.2, .8, .2, 1) backwards; } #signin form > :nth-child(n+3) { animation-delay: .08s; } #signin form > :nth-child(n+5) { animation-delay: .16s; } #signin form > :nth-child(n+7) { animation-delay: .24s; } @keyframes enter { from { opacity: 0; translate: 0 18px; } }
+}
+.orbit i::after { content: ""; position: absolute; top: -5px; left: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px 3px #fff9; }
+.orbit i:first-child::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fff0 70%, #ffffff4d); }
