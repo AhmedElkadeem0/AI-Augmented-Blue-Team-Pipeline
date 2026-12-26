@@ -35,12 +35,27 @@ docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs 
 | `POST /api/v1/incidents/{id}/actions/{n}/decision` | analyst | `{"approve": true, "analyst": "...", "reason": "..."}` |
 | `POST /api/v1/incidents/{id}/actions/{n}/release` | analyst | Undo an action: `{"analyst": "...", "reason": "..."}` |
 | `POST /api/v1/findings` | ingest | A verified finding from Red ([format](contracts/findings.schema.json), [examples](data/mock/findings.json)) |
+| `GET /api/v1/syslog` | analyst | Which devices send logs, when each was last heard, and lines lost |
 | `GET /api/v1/findings` | analyst | Findings with patch status and test results |
 | `POST /api/v1/findings/{id}/patch` or `/unpatch` | analyst | Patch and re-test, or remove: `{"analyst": "...", "reason": "..."}` |
 | `POST /api/v1/incidents/{id}/summary` | analyst | Ask the local AI model for a summary: `{"analyst": "..."}`. Slow |
 | `POST /api/v1/incidents/{id}/recover` | analyst | Confirm recovery, which sets MTTR |
 | `GET /` | none | Analyst screen. Asks for the analyst token |
 | `GET /health` | none | Status and audit-chain check |
+
+## Logs straight from devices (syslog)
+
+Register each device in `.env`, restart, and point its syslog at port 5514 (UDP or TCP) of this machine. Everyone else is ignored.
+
+```sh
+BLUE_SYSLOG_DEVICES=10.10.0.1=fortigate,10.10.0.2=cisco,192.168.56.20=linux
+BLUE_SYSLOG_BIND=192.168.56.1            # the address to listen on with Docker; without Docker: BLUE_SYSLOG_LISTEN=192.168.56.1:5514
+lab/forward_logs.sh                      # makes the lab VM send its logs; --remove stops it
+```
+
+- **All devices:** set the clock to UTC. Prefer TCP: it loses nothing and its sender address is hard to fake.
+- **FortiGate:** the default syslog format. **Cisco:** time stamps with a year (`service timestamps log datetime msec show-timezone year`; ASA: `logging timestamp`), and a host name (`logging origin-id hostname`; ASA: `logging device-id hostname`).
+- **Linux:** rsyslog with `RSYSLOG_ForwardFormat`. **Windows:** a forwarder that sends the event XML, one event per message.
 
 ## Virtual patches
 

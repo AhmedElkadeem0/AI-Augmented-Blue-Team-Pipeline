@@ -25,9 +25,14 @@
   the real event-XML layout, so they do test the parser, but they come from another generator, not from a network.
 - **Windows (live):** not done. No Windows Server ISO is on this machine and there is too little free RAM to run a domain controller beside the other VMs. To collect live Windows logs: build a DC, then pipe `Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625,4657,4688,4697,4698,4769} | %{ $_.ToXml() }` (one event per line) into `lab/collect.py`. Do the same for the Sysmon log and for System event 7045.
 
+- **Linux (live), direct feed:** the VM sent its own logs by syslog (TCP) to Blue in Docker during a real attack. The incident was on Blue 0.6 s after the attack ended (*malicious*, 0.95). With Blue stopped, logons on the VM still worked, and the
+  lines kept there arrived after the restart.
 
 ## Known limits
 
+- **Syslog.** Tried for real only with rsyslog on the lab VM. The FortiGate, Cisco and Windows wrappings follow the vendors' documented formats but no such device has sent any. There is no encryption or login: on UDP anyone on the network can fake a
+  registered address and invent or flood logs, so use a separate management network. Lines waiting in memory are lost if Blue crashes. A silent device is visible at `GET /api/v1/syslog`, not on the analyst screen, and raises no alarm. Cisco times without a zone are read as UTC.
+  20,000 DNS lines sent at once were analysed in 11 s; other mixes were not measured. rsyslog may merge repeated lines ("message repeated 2 times"), which Blue does not count.
 
 - **All accuracy figures come from synthetic logs** made by `blue/simulate.py`. The real Linux captures above are too few to measure
   accuracy. The figures show the pipeline works, not how it would perform on a real network.

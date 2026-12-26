@@ -7,11 +7,12 @@ from threading import Event, Lock, Thread
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from jsonschema import ValidationError
 from pydantic import BaseModel, Field
 
-from . import narrate
+from . import narrate, syslog
 from .pipeline import Pipeline, load_assets, train
 
 lock, writing, state = Lock(), Lock(), {}      # `writing`: one AI summary at a time, since the model takes most of the CPU
@@ -40,7 +41,14 @@ async def start(app):
     stop = Event()
     if state["pipeline"].soar.devices:
         Thread(target=watch, args=(state["pipeline"], stop), daemon=True).start()
+
+    def ingest(logs):
+        with lock:
+            return state["pipeline"].ingest(logs)
+    state["syslog"] = syslog.start(ingest)
     yield
+    if state["syslog"]:
+        await run_in_threadpool(state["syslog"].stop)
     stop.set()
     if state["pipeline"].store:
         state["pipeline"].store.close()
@@ -102,6 +110,12 @@ def health():
 def events(batch: Batch):
     with lock:
         return state["pipeline"].ingest([(x.source, x.raw) for x in batch.logs], batch.batch_id)
+
+
+@app.get("/api/v1/syslog", dependencies=[needs("BLUE_ANALYST_TOKEN")])
+def syslog_status():
+    """Which devices send logs, and when each was last heard. A silent device may be broken or switched off by an attacker."""
+    return state["syslog"].status() if state["syslog"] else {"devices": []}
 
 
 @app.get("/api/v1/incidents", dependencies=[needs("BLUE_ANALYST_TOKEN")])

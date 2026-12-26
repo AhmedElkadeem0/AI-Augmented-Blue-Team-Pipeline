@@ -3,6 +3,9 @@
 **One log schema.** Each vendor has one small parser that returns the SRS M05-04 fields. Unsupported logs are
 rejected with a reason, never guessed. To add a vendor, add one function to `PARSERS`.
 
+**Direct log feed.** Devices send syslog to `blue/syslog.py`, which only removes the wrapping and hands the vendor's line to the same parsers as the API. The sender's address selects the parser, so nothing is guessed, and unregistered senders are dropped.
+Lines are analysed in small batches, with a pause as long as the last batch took, so a flood cannot lock the analyst out. When the queue is full, UDP lines are dropped and counted, and TCP senders have to wait.
+
 **Windows input.** Real Windows Security logs arrive as event-XML, one `<Event>` per line, from `Get-WinEvent ... .ToXml()` or `wevtutil /f:xml`. The simulator emits the same fields as JSON. Both become one canonical event, so detection code never knows which it was. Tested against 2,377 synthetic events in the real layout. An event is identified by provider and number together, because event 1 or 13 means something else in another log.
 
 **High-signal artifacts.** Windows logons (4624, 4625), tickets (4769), command lines (4688, Sysmon 1) and autostart changes (4657, 4697, 4698, 7045, Sysmon 13 and

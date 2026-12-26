@@ -3,7 +3,10 @@ services:
     build: .
     image: blue-soc-411-blue
     env_file: .env
-    ports: ["127.0.0.1:8411:8411"]
+    ports:
+      - "127.0.0.1:8411:8411"
+      - "${BLUE_SYSLOG_BIND:-127.0.0.1}:5514:5514/tcp"
+      - "${BLUE_SYSLOG_BIND:-127.0.0.1}:5514:5514/udp"
     volumes: ["evidence:/app/out"]
     read_only: true
     tmpfs: [/tmp]
@@ -12,6 +15,7 @@ services:
     networks: [default, lab]
     environment:
       BLUE_WAF_TARGETS: ${BLUE_WAF_TARGETS:-}
+      BLUE_SYSLOG_LISTEN: 0.0.0.0:5514      # inside the container; BLUE_SYSLOG_BIND decides who can reach it
 
   # Virtual-patch lab: BLUE_WAF_TARGETS=merchant-portal=http://waf:8480 docker compose --profile patch up --build
   waf:
