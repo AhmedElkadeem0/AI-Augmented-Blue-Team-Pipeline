@@ -1,0 +1,51 @@
+1
+00:00:00,000 --> 00:00:11,303
+VIGEX is our Blue Team pipeline for CNC 411. It reads logs from five kinds of source, detects multi-stage attacks, explains every alert, and contains threats behind a safety gate.
+
+2
+00:00:11,303 --> 00:00:19,087
+Everything here is synthetic lab data, and every action is simulated unless it is marked as a real machine.
+
+3
+00:00:19,407 --> 00:00:27,508
+This is the VIGEX sign-in. Every analyst has their own login, so each decision is recorded under a real name.
+
+4
+00:00:28,081 --> 00:00:36,182
+An analyst signs in and lands on the overview: what needs a decision first, and how fast the team is.
+
+5
+00:00:40,386 --> 00:00:49,126
+Incidents are waiting for a decision, and the tiles show the time to detect, contain and recover, each measured from the logs.
+
+6
+00:00:49,719 --> 00:01:01,340
+The log sources page proves the aggregation. VIGEX parsed Windows and Active Directory, Linux, Cisco and FortiGate logs, on top of Suricata network traffic — each in its own vendor format.
+
+7
+00:01:03,936 --> 00:01:13,316
+Open one incident. On the left, VIGEX tells the story: password spraying, then Kerberoasting, each step with its technique and the exact log lines.
+
+8
+00:01:15,495 --> 00:01:28,078
+On the right is the decision. This action changes a real machine and the target is important, so the gate holds it for a person — and shows the exact command approval would run.
+
+9
+00:01:29,987 --> 00:01:40,327
+An analyst can ask a local AI model to summarise the incident in plain words. It runs on this computer and has no authority over the decision.
+
+10
+00:01:53,720 --> 00:02:01,500
+The summary is marked as AI-written, with next steps that come from our own notes, not from the model.
+
+11
+00:02:02,104 --> 00:02:11,804
+Detection quality is measured, not claimed: a confusion matrix with precision, recall and F1 on a labelled test set, and the misses are shown too.
+
+12
+00:02:14,462 --> 00:02:22,882
+Every decision is in the activity log, and each entry seals the one before it, so a later change would show.
+
+13
+00:02:24,626 --> 00:02:33,046
+That is VIGEX: it aggregates many sources, detects the attack, explains it, and contains it with a person in the loop.
