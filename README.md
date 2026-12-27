@@ -29,7 +29,10 @@ cp .env.example .env        # fill in BLUE_INGEST_TOKEN
 python3 -m blue.analysts password "Your Name"   # once per analyst. "Dana Reed" signs in as dana.reed
 docker compose up --build   # analyst screen on http://127.0.0.1:8411, API docs at /docs
 python3 -m lab.load_demo    # in another terminal: send the demo attacks and mock findings to it
+python3 -m lab.attack ad    # or linux | cisco | fortinet: run ONE source's attack now and watch it arrive
 ```
+
+`lab.attack` runs a single attack from a chosen source on demand, so a reviewer can ask for any one and see Blue aggregate it live: `ad` (Kerberoasting / `ad spray` for password spraying), `linux` (privilege escalation), `cisco` (ARP poisoning), `fortinet` (DNS tunnelling). Blue parses each in its own vendor format, and the *Log sources* and *Incidents* pages update within seconds. The appliance and host telemetry is realistic synthetic data; Suricata's network detection runs on real traffic, and `lab/privesc_demo.py` drives a real Linux escalation on the lab VM.
 
 An analyst route accepts a session, or a personal token for scripts (`python3 -m blue.analysts "Your Name"`).
 
