@@ -1,51 +1,51 @@
 1
-00:00:00,000 --> 00:00:11,303
-VIGEX is our Blue Team pipeline for CNC 411. It reads logs from five kinds of source, detects multi-stage attacks, explains every alert, and contains threats behind a safety gate.
+00:00:00,036 --> 00:00:11,661
+VIGEX da el Blue Team pipeline bta3na fe CNC 411. Beye2ra el logs men 5 anwa3 masader, beyekshef el multi-stage attacks, beyeshrah kol alert, w beyehtewy ay threat wara safety gate.
 
 2
-00:00:11,303 --> 00:00:19,087
-Everything here is synthetic lab data, and every action is simulated unless it is marked as a real machine.
+00:00:11,661 --> 00:00:18,805
+Kol el data hena synthetic lab data, w kol action simulated ela law maktoob enno real machine.
 
 3
-00:00:19,407 --> 00:00:27,508
-This is the VIGEX sign-in. Every analyst has their own login, so each decision is recorded under a real name.
+00:00:19,213 --> 00:00:26,034
+Di el VIGEX sign-in. Kol analyst leeh login bta3o, 3ashan kol decision yetsaggel ta7t esm 7a2ee2y.
 
 4
-00:00:28,081 --> 00:00:36,182
-An analyst signs in and lands on the overview: what needs a decision first, and how fast the team is.
+00:00:26,769 --> 00:00:34,549
+El analyst beyadkhol w byelaqy el overview: eh elly me7tag decision el awel, w el team sari3 add eh.
 
 5
-00:00:40,386 --> 00:00:49,126
-Incidents are waiting for a decision, and the tiles show the time to detect, contain and recover, each measured from the logs.
+00:00:38,975 --> 00:00:47,075
+Fi incidents mestaniya decision, w el tiles beywarrou el time to detect, contain w recover, kolo matolob men el logs.
 
 6
-00:00:49,719 --> 00:01:01,340
-The log sources page proves the aggregation. VIGEX parsed Windows and Active Directory, Linux, Cisco and FortiGate logs, on top of Suricata network traffic — each in its own vendor format.
+00:00:47,669 --> 00:00:59,935
+Saf7et el log sources btethbet el aggregation. VIGEX 3amal parse le logs men Windows w Active Directory, Linux, Cisco w FortiGate, foo2 el Suricata network traffic — kol wa7ed b vendor format bta3o.
 
 7
-00:01:03,936 --> 00:01:13,316
-Open one incident. On the left, VIGEX tells the story: password spraying, then Kerberoasting, each step with its technique and the exact log lines.
+00:01:02,494 --> 00:01:12,194
+Eft7 incident wa7ed. 3al shemal, VIGEX beye7ky el 2essa: password spraying, ba3daha Kerberoasting, kol step b el technique bta3ha w el log lines bel zabt.
 
 8
-00:01:15,495 --> 00:01:28,078
-On the right is the decision. This action changes a real machine and the target is important, so the gate holds it for a person — and shows the exact command approval would run.
+00:01:14,310 --> 00:01:25,610
+3al yemeen el decision. El action di bet2'ayyar real machine w el target mohem, 3ashan keda el gate beywa22afha le shakhs — w beywarry el command elly el approval haytshaghalo.
 
 9
-00:01:29,987 --> 00:01:40,327
-An analyst can ask a local AI model to summarise the incident in plain words. It runs on this computer and has no authority over the decision.
+00:01:27,540 --> 00:01:37,562
+El analyst ye2dar yes2al AI model local 3ashan yelakhas el incident b kalam baseet. Beyeshtaghal 3al el computer da w maloosh ay authority 3ala el decision.
 
 10
-00:01:53,720 --> 00:02:01,500
-The summary is marked as AI-written, with next steps that come from our own notes, not from the model.
+00:01:58,959 --> 00:02:06,740
+El summary maktoob 3aleeh enno AI-written, w el next steps gayya men el notes bta3etna, mesh men el model.
 
 11
-00:02:02,104 --> 00:02:11,804
-Detection quality is measured, not claimed: a confusion matrix with precision, recall and F1 on a labelled test set, and the misses are shown too.
+00:02:07,338 --> 00:02:16,398
+El detection quality bettqaas, mesh bas kalam: confusion matrix b precision, recall w F1 3ala labelled test set, w el misses kaman mabayna.
 
 12
-00:02:14,462 --> 00:02:22,882
-Every decision is in the activity log, and each entry seals the one before it, so a later change would show.
+00:02:19,066 --> 00:02:26,526
+Kol decision mawgood fe el activity log, w kol entry beye2fel elly ablo, 3ashan ay taghyeer ba3deen yebaan.
 
 13
-00:02:24,626 --> 00:02:33,046
-That is VIGEX: it aggregates many sources, detects the attack, explains it, and contains it with a person in the loop.
+00:02:28,266 --> 00:02:35,407
+Keda VIGEX: beyaggregate masader keteera, beyekshef el attack, beyeshrah-o, w beyehtewy-eh w fi person in the loop.
