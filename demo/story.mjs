@@ -36,45 +36,45 @@ try {
   if (!FAST) await cmd("Page.startScreencast", { format: "jpeg", quality: 88 });
 
   await card(`<h1 style="font-size:40px;margin:0 0 8px;letter-spacing:.04em">VIGEX</h1><p style="font-size:20px;margin:0 0 22px;opacity:.9">A vendor-agnostic, AI-augmented Blue Team pipeline &middot; CNC 411</p>`);
-  await say("VIGEX is our Blue Team pipeline for CNC 411. It reads logs from five kinds of source, detects multi-stage attacks, explains every alert, and contains threats behind a safety gate.");
-  await say("Everything here is synthetic lab data, and every action is simulated unless it is marked as a real machine.");
+  await say("VIGEX da el Blue Team pipeline bta3na fe CNC 411. Beye2ra el logs men 5 anwa3 masader, beyekshef el multi-stage attacks, beyeshrah kol alert, w beyehtewy ay threat wara safety gate.");
+  await say("Kol el data hena synthetic lab data, w kol action simulated ela law maktoob enno real machine.");
 
   await cmd("Page.navigate", { url }); await until(`!!${el("signin")}&&!${el("signin")}.hidden`, 20);
-  await say("This is the VIGEX sign-in. Every analyst has their own login, so each decision is recorded under a real name.");
+  await say("Di el VIGEX sign-in. Kol analyst leeh login bta3o, 3ashan kol decision yetsaggel ta7t esm 7a2ee2y.");
   await signin();
   await until(`typeof incidents!=="undefined"&&Array.isArray(incidents)&&incidents.length>0`, 25);
   const id = await js(`(()=>{const m=incidents.find(i=>(i.mitre_technique_ids||[]).includes("T1558.003"))||incidents.find(i=>i.label==="malicious")||incidents[0];return m&&m.incident_id})()`);
   await js(`void summarise(${q(id)})`);      // start the AI summary off-screen now, so it is ready (and the video does not stall) when we reach the incident
-  await say("An analyst signs in and lands on the overview: what needs a decision first, and how fast the team is.");
+  await say("El analyst beyadkhol w byelaqy el overview: eh elly me7tag decision el awel, w el team sari3 add eh.");
   await show("#overview .hero"); await sleep(FAST ? 50 : 900);
   const ovh = await js(`(()=>{const o=document.getElementById("overview").getBoundingClientRect(),t=document.querySelector("#overview .tiles").getBoundingClientRect();return Math.ceil(t.bottom-o.top+18)})()`);
   await shot("overview", "#overview", ovh);
-  await show("#overview .tiles"); await say("Incidents are waiting for a decision, and the tiles show the time to detect, contain and recover, each measured from the logs.");
+  await show("#overview .tiles"); await say("Fi incidents mestaniya decision, w el tiles beywarrou el time to detect, contain w recover, kolo matolob men el logs.");
 
-  await go("sources", "table"); await say("The log sources page proves the aggregation. VIGEX parsed Windows and Active Directory, Linux, Cisco and FortiGate logs, on top of Suricata network traffic — each in its own vendor format.");
+  await go("sources", "table"); await say("Saf7et el log sources btethbet el aggregation. VIGEX 3amal parse le logs men Windows w Active Directory, Linux, Cisco w FortiGate, foo2 el Suricata network traffic — kol wa7ed b vendor format bta3o.");
   await show("#sources"); await sleep(FAST ? 50 : 1200);
 
-  await go(id, ".head"); await say("Open one incident. On the left, VIGEX tells the story: password spraying, then Kerberoasting, each step with its technique and the exact log lines.");
+  await go(id, ".head"); await say("Eft7 incident wa7ed. 3al shemal, VIGEX beye7ky el 2essa: password spraying, ba3daha Kerberoasting, kol step b el technique bta3ha w el log lines bel zabt.");
   await show("#detail .head"); await sleep(FAST ? 50 : 700); await show("#detail .timeline");
-  await say("On the right is the decision. This action changes a real machine and the target is important, so the gate holds it for a person — and shows the exact command approval would run.");
+  await say("3al yemeen el decision. El action di bet2'ayyar real machine w el target mohem, 3ashan keda el gate beywa22afha le shakhs — w beywarry el command elly el approval haytshaghalo.");
   await show('#detail aside[aria-label="Decision"]'); await sleep(FAST ? 50 : 1200);
 
-  await say("An analyst can ask a local AI model to summarise the incident in plain words. It runs on this computer and has no authority over the decision.");
+  await say("El analyst ye2dar yes2al AI model local 3ashan yelakhas el incident b kalam baseet. Beyeshtaghal 3al el computer da w maloosh ay authority 3ala el decision.");
   await until(`!!(incidents.find(x=>x.incident_id===${q(id)})||{}).ai_summary||!!aiErrors[${q(id)}]`, 240);
   if (await js(`!!aiErrors[${q(id)}]`)) throw new Error("AI summary failed: " + await js(`aiErrors[${q(id)}]`));
   await js(`shown="";draw&&draw()`); await until(`!!document.querySelector("#detail .more p")`, 10);
   await show("#detail .more"); await sleep(FAST ? 50 : 1500); await shot("summary", "#detail .more", 1000);
-  await say("The summary is marked as AI-written, with next steps that come from our own notes, not from the model.");
+  await say("El summary maktoob 3aleeh enno AI-written, w el next steps gayya men el notes bta3etna, mesh men el model.");
 
-  await go("quality", "table"); await say("Detection quality is measured, not claimed: a confusion matrix with precision, recall and F1 on a labelled test set, and the misses are shown too.");
+  await go("quality", "table"); await say("El detection quality bettqaas, mesh bas kalam: confusion matrix b precision, recall w F1 3ala labelled test set, w el misses kaman mabayna.");
   await show("#quality"); await sleep(FAST ? 50 : 1400);
 
-  await go("activity", "h2"); await say("Every decision is in the activity log, and each entry seals the one before it, so a later change would show.");
+  await go("activity", "h2"); await say("Kol decision mawgood fe el activity log, w kol entry beye2fel elly ablo, 3ashan ay taghyeer ba3deen yebaan.");
   await show("#activity"); await sleep(FAST ? 50 : 1000);
   if (errors.length) throw new Error(`errors on the page: ${errors}`);      // check before the closing card replaces the document
 
   await card(`<h1 style="font-size:34px;margin:0 0 10px">Aggregate &middot; detect &middot; explain &middot; contain</h1><p style="font-size:19px;opacity:.9">VIGEX &mdash; Blue Team, CNC 411</p>`);
-  await say("That is VIGEX: it aggregates many sources, detects the attack, explains it, and contains it with a person in the loop.");
+  await say("Keda VIGEX: beyaggregate masader keteera, beyekshef el attack, beyeshrah-o, w beyehtewy-eh w fi person in the loop.");
 } catch (e) { failed = e; } finally {
   if (!FAST) await cmd("Page.stopScreencast"); const end = Date.now() / 1000; ws.close(); browser.kill();
   if (!failed && !FAST) {
